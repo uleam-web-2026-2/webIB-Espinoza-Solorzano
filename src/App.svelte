@@ -5,8 +5,11 @@
   import Autenticacion from "./Autenticacion.svelte";
   import DetalleTutorial from "./DetalleTutorial.svelte";
   import Formulario from "./Formulario.svelte";
+  import Listado from "./Listado.svelte";
 
   import { supabase } from "./supabase";
+  import { sesion } from "./sesion.svelte";
+  import type { PerfilActual } from "./sesion.svelte";
 
   // Taller 10: máquina de estados.
   import {
@@ -22,16 +25,8 @@
 
   import type {
     EstadoTutorial,
-    FormatoTutorial,
-    Rol,
     TutorialConCategoria,
   } from "./tipos";
-
-  // Perfil del usuario autenticado.
-  interface PerfilActual {
-    id: number;
-    rol: Rol;
-  }
 
   // Datos de conexión con Supabase.
   const URL_BASE = import.meta.env.VITE_SUPABASE_URL;
@@ -47,32 +42,32 @@
   // Fase 3: filtro persistente de tutoriales.
   let filtro = $state<FiltroTutorial>("todos");
 
-  // Mostrar solo los tutoriales que coinciden.
-  let tutorialesFiltrados = $derived(
-    filtro === "todos"
-      ? tutoriales
-      : tutoriales.filter(
-          (tutorial) => tutorial.estado === filtro
-        )
+  // La URL determina qué pantalla se muestra.
+  let ruta = $state(window.location.hash || "#/");
+
+  let coincidenciaDetalle = $derived(
+    /^#\/tutoriales\/(\d+)$/.exec(ruta)
   );
 
-  let tutorialSeleccionado =
-    $state<TutorialConCategoria | null>(null);
+  let idTutorial = $derived(
+    coincidenciaDetalle
+      ? Number(coincidenciaDetalle[1])
+      : null
+  );
 
-  let sesionActiva = $state(false);
+  let tutorialSeleccionado = $derived(
+    tutoriales.find(
+      (tutorial) => tutorial.id === idTutorial
+    ) ?? null
+  );
 
   // Identifica al usuario para evitar recargas
   // innecesarias al cambiar de pestaña.
   let usuarioActivoId = $state<string | null>(null);
 
-  let perfilActual = $state<PerfilActual | null>(null);
-
   let cargando = $state(true);
   let error = $state("");
   let errorPerfil = $state("");
-
-  // Aviso cuando el token guardado ya no es válido.
-  let avisoSesion = $state("");
 
   // Estado para las modificaciones de tutoriales.
   let cambiandoId = $state<number | null>(null);
@@ -87,7 +82,7 @@
     cargando = true;
     error = "";
     errorPerfil = "";
-    perfilActual = null;
+    sesion.perfil = null;
 
     try {
       if (!URL_BASE || !CLAVE_PUBLICA) {
@@ -128,16 +123,16 @@
           await supabase.auth.signOut({ scope: "local" });
 
           session = null;
-          tutorialSeleccionado = null;
           tutoriales = [];
 
           // Avisar y continuar con el listado público.
-          avisoSesion =
+          sesion.aviso =
             "Su sesión venció. Inicie sesión otra vez.";
         }
       }
 
-      sesionActiva = Boolean(session);
+      sesion.actual = session;
+      sesion.cargando = false;
 
       // Guardar el identificador de la sesión.
       usuarioActivoId = session?.user.id ?? null;
@@ -166,7 +161,7 @@
             (await respuestaPerfil.json()) as PerfilActual[];
 
           if (perfiles.length > 0) {
-            perfilActual = perfiles[0];
+            sesion.perfil = perfiles[0];
           } else {
             errorPerfil =
               "Esta cuenta no tiene un perfil de TutorHub asociado.";
@@ -203,6 +198,7 @@
           : "No se pudieron cargar los tutoriales.";
     } finally {
       cargando = false;
+      sesion.cargando = false;
     }
   }
 
@@ -217,6 +213,8 @@
       data: { subscription },
     } = supabase.auth.onAuthStateChange(
       (evento, nuevaSesion) => {
+        sesion.actual = nuevaSesion;
+        sesion.cargando = false;
 
         // Solo atender cambios de inicio o cierre.
         if (
@@ -228,7 +226,7 @@
 
         // Al iniciar sesión otra vez, quitar el aviso.
         if (evento === "SIGNED_IN") {
-          avisoSesion = "";
+          sesion.aviso = "";
         }
 
         const nuevoUsuarioId =
@@ -248,9 +246,8 @@
             return;
           }
 
-          tutorialSeleccionado = null;
           tutoriales = [];
-          perfilActual = null;
+          sesion.perfil = null;
 
           mensajeCambio = "";
           errorCambio = "";
@@ -273,28 +270,12 @@
     };
   });
 
-  // 4. MOSTRAR FORMATOS
-
-  function mostrarFormato(
-    formato: FormatoTutorial
-  ): string {
-    if (formato === "paso-a-paso") {
-      return "Paso a paso";
-    }
-
-    if (formato === "video") {
-      return "Video";
-    }
-
-    return "Interactivo";
-  }
-
   // 5. TRANSICIONES PERMITIDAS POR ROL
 
   function estadosPermitidos(
     tutorial: TutorialConCategoria
   ): EstadoTutorial[] {
-    const perfil = perfilActual;
+    const perfil = sesion.perfil;
 
     if (!perfil) {
       return [];
@@ -451,16 +432,6 @@
           : item
       );
 
-      // Sincronizar el detalle si está abierto.
-      if (
-        tutorialSeleccionado?.id === tutorial.id
-      ) {
-        tutorialSeleccionado = {
-          ...tutorialSeleccionado,
-          estado: estadoConfirmado,
-        };
-      }
-
       mensajeCambio =
         `El tutorial «${tutorial.titulo}» pasó a ` +
         `«${nombreEstado(estadoConfirmado)}».`;
@@ -476,194 +447,108 @@
   }
 </script>
 
+<svelte:window
+  onhashchange={() => {
+    ruta = window.location.hash || "#/";
+  }}
+/>
+
 <header>
   <p>TutorHub</p>
 
   <nav aria-label="Principal">
-    <a href="#tutoriales">Tutoriales</a>
-    <a href="#titulo-auth">Acceso</a>
-    <a href="#titulo-nuevo">Nuevo tutorial</a>
+    <a href="#/">Tutoriales</a>
+    <a href="#/acceso">Acceso</a>
+    <a href="#/nuevo">Nuevo tutorial</a>
   </nav>
 </header>
 
 <main>
-  <h1 id="tutoriales">
-    {sesionActiva
-      ? "Tutoriales visibles para mí"
-      : "Tutoriales publicados"}
-  </h1>
+  <h1>TutorHub</h1>
 
-  <!-- Aviso de sesión vencida -->
-  {#if avisoSesion}
+  {#if sesion.aviso}
     <p role="alert" class="mensaje-error">
-      {avisoSesion}
+      {sesion.aviso}
     </p>
   {/if}
 
-  <!-- Mensaje de error al consultar el perfil -->
-  {#if errorPerfil}
+  {#if sesion.perfil === null && errorPerfil}
     <p role="alert" class="mensaje-error">
       {errorPerfil}
     </p>
   {/if}
 
-  <!-- Fase 3: filtro persistente -->
-  <div>
-    <label for="filtro-estado">Filtrar por estado:</label>
+  {#if ruta === "#/acceso"}
 
-    <select
-      id="filtro-estado"
-      value={filtro}
-      onchange={(evento) => {
-        const seleccionado =
-          evento.currentTarget.value as FiltroTutorial;
+    <Autenticacion />
 
+  {:else if ruta === "#/nuevo"}
+
+    <Formulario
+      onTutorialCreado={() => void cargarTutoriales()}
+    />
+
+  {:else if idTutorial !== null}
+
+    {#if cargando}
+      <p role="status">Cargando tutorial...</p>
+
+    {:else if error}
+      <p role="alert" class="mensaje-error">
+        No se pudo cargar el tutorial: {error}
+      </p>
+
+      <button
+        type="button"
+        onclick={() => void cargarTutoriales()}
+      >
+        Reintentar
+      </button>
+
+      <a href="#/">Volver al listado</a>
+
+    {:else if tutorialSeleccionado}
+      {#key tutorialSeleccionado.id}
+        <DetalleTutorial
+          tutorial={tutorialSeleccionado}
+          onVolver={() => {
+            window.location.hash = "#/";
+          }}
+        />
+      {/key}
+
+    {:else}
+      <p role="status">
+        El tutorial no está disponible o no tiene permiso
+        para verlo.
+      </p>
+
+      <a href="#/">Volver al listado</a>
+    {/if}
+
+  {:else if ruta === "#/"}
+
+    <Listado
+      {tutoriales}
+      {filtro}
+      {cargando}
+      {error}
+      {cambiandoId}
+      {mensajeCambio}
+      {errorCambio}
+      alCambiarFiltro={(seleccionado) => {
         filtro = seleccionado;
         guardarFiltro(seleccionado);
       }}
-    >
-      <option value="todos">Todos</option>
-      <option value="borrador">Borrador</option>
-      <option value="en_revision">En revisión</option>
-      <option value="publicado">Publicado</option>
-    </select>
-  </div>
-
-  <!-- Listado de tutoriales -->
-  {#if cargando}
-    <p role="status">
-      Cargando tutoriales desde Supabase...
-    </p>
-
-  {:else if error}
-    <p role="alert" class="mensaje-error">
-      Error al cargar: {error}
-    </p>
-
-    <button
-      type="button"
-      onclick={cargarTutoriales}
-    >
-      Reintentar
-    </button>
-
-  {:else if tutoriales.length === 0}
-    <p>
-      {sesionActiva
-        ? "No hay tutoriales disponibles."
-        : "No hay tutoriales publicados."}
-    </p>
-
-  {:else if tutorialesFiltrados.length === 0}
-    <p role="status">
-      Ningún tutorial coincide con el filtro seleccionado.
-    </p>
+      alReintentar={cargarTutoriales}
+      {estadosPermitidos}
+      alCambiarEstado={cambiarEstado}
+    />
 
   {:else}
-    <table>
-      <caption>
-        Listado de tutoriales obtenidos desde Supabase
-      </caption>
 
-      <thead>
-        <tr>
-          <th scope="col">Título</th>
-          <th scope="col">Categoría</th>
-          <th scope="col">Formato</th>
-          <th scope="col">Estado</th>
-          <th scope="col">Acción</th>
-          <th scope="col">Cambiar estado</th>
-        </tr>
-      </thead>
+    <h2>Página no encontrada</h2>
+    <a href="#/">Volver al listado</a>
 
-      <tbody>
-        {#each tutorialesFiltrados as tutorial (tutorial.id)}
-          <tr>
-            <td>
-              {tutorial.titulo}
-            </td>
-
-            <td>
-              {tutorial.categorias?.nombre ??
-                "Sin categoría"}
-            </td>
-
-            <td>
-              {mostrarFormato(tutorial.formato)}
-            </td>
-
-            <td>
-              {nombreEstado(tutorial.estado)}
-            </td>
-
-            <!-- Botón para ver el detalle -->
-            <td>
-              <button
-                type="button"
-                aria-label="Ver detalle de {tutorial.titulo}"
-                onclick={() =>
-                  (tutorialSeleccionado = tutorial)}
-              >
-                Ver detalle
-              </button>
-            </td>
-
-            <!-- Botones para cambiar el estado -->
-            <td>
-              {#each estadosPermitidos(tutorial) as nuevo (nuevo)}
-                <button
-                  type="button"
-                  disabled={cambiandoId !== null}
-                  onclick={() =>
-                    void cambiarEstado(tutorial, nuevo)}
-                >
-                  {cambiandoId === tutorial.id
-                    ? "Guardando..."
-                    : `Pasar a ${nombreEstado(nuevo)}`}
-                </button>
-              {:else}
-                <span>
-                  Sin acciones disponibles
-                </span>
-              {/each}
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
   {/if}
-
-  <!-- Mensaje de éxito -->
-  {#if mensajeCambio}
-    <p role="status" class="mensaje-exito">
-      {mensajeCambio}
-    </p>
-  {/if}
-
-  <!-- Mensaje de error -->
-  {#if errorCambio}
-    <p role="alert" class="mensaje-error">
-      {errorCambio}
-    </p>
-  {/if}
-
-  <!-- Detalle del tutorial -->
-  {#if tutorialSeleccionado}
-    {#key tutorialSeleccionado.id}
-      <DetalleTutorial
-        tutorial={tutorialSeleccionado}
-        onVolver={() =>
-          (tutorialSeleccionado = null)}
-      />
-    {/key}
-  {/if}
-
-  <!-- Autenticación -->
-  <Autenticacion />
-
-  <!-- Formulario de creación -->
-  <Formulario
-    onTutorialCreado={() =>
-      void cargarTutoriales()}
-  />
 </main>

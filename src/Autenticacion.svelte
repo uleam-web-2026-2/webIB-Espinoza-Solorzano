@@ -1,13 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import type { Session } from '@supabase/supabase-js';
+  import { sesion } from './sesion.svelte';
   import { supabase } from './supabase';
 
   let correo = $state('creador.tutorhub@example.com');
   let contrasena = $state('');
 
-  let sesion = $state<Session | null>(null);
-  let cargando = $state(true);
   let procesando = $state(false);
   let error = $state('');
 
@@ -26,37 +23,6 @@
 
     return 'No se pudo completar la autenticación. Inténtelo nuevamente.';
   }
-
-  // Comprobar la sesión al abrir la página
-  onMount(() => {
-    let activo = true;
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_evento, nuevaSesion) => {
-      if (!activo) return;
-
-      sesion = nuevaSesion;
-      cargando = false;
-    });
-
-    void supabase.auth.getSession().then(({ data, error: errorSesion }) => {
-      if (!activo) return;
-
-      sesion = data.session;
-
-      if (errorSesion) {
-        error = traducirErrorAuth(errorSesion.message);
-      }
-
-      cargando = false;
-    });
-
-    return () => {
-      activo = false;
-      subscription.unsubscribe();
-    };
-  });
 
   // Iniciar sesión
   async function iniciarSesion(event: SubmitEvent): Promise<void> {
@@ -118,11 +84,11 @@
 <section class="seccion-acceso" aria-labelledby="titulo-auth">
   <h2 id="titulo-auth">Acceso a TutorHub</h2>
 
-  {#if cargando}
+  {#if sesion.cargando}
     <p role="status">Comprobando sesión...</p>
-  {:else if sesion}
+  {:else if sesion.actual}
     <p role="status">
-      Sesión iniciada: {sesion.user.email}
+      Sesión iniciada: {sesion.actual.user.email}
     </p>
 
     <button
