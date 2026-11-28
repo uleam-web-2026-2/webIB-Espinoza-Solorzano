@@ -64,6 +64,7 @@
   // Identifica al usuario para evitar recargas
   // innecesarias al cambiar de pestaña.
   let usuarioActivoId = $state<string | null>(null);
+  let sesionInicializada = false;
 
   let cargando = $state(true);
   let error = $state("");
@@ -76,6 +77,30 @@
 
 
   // 2. CARGAR TUTORIALES DESDE SUPABASE
+
+
+  // Eliminar copias cacheadas de Supabase al cerrar o vencer la sesión
+  // para no exponer datos privados de otro usuario.
+  async function limpiarCacheDatos(): Promise<void> {
+    if (!URL_BASE || !("caches" in window)) {
+      return;
+    }
+
+    try {
+      const nombres = await caches.keys();
+      for (const nombre of nombres) {
+        const cache = await caches.open(nombre);
+        const peticiones = await cache.keys();
+        await Promise.all(
+          peticiones
+            .filter((peticion) => peticion.url.startsWith(URL_BASE))
+            .map((peticion) => cache.delete(peticion))
+        );
+      }
+    } catch {
+      // Si el navegador restringe Cache API, continuar sin bloquear.
+    }
+  }
 
 
   async function cargarTutoriales(): Promise<void> {
@@ -103,31 +128,40 @@
 
       let session = sesionGuardada;
 
+      usuarioActivoId = session?.user.id ?? null;
+      sesionInicializada = true;
+
       // Comprobar que el token sea válido en Supabase.
       if (session) {
-        const {
-          data: { user },
-          error: errorUsuario,
-        } = await supabase.auth.getUser();
+        try {
+          const {
+            data: { user },
+            error: errorUsuario,
+          } = await supabase.auth.getUser();
 
-        // No cerrar la sesión por errores de red o servidor.
-        if (
-          errorUsuario &&
-          ![400, 401, 403].includes(errorUsuario.status ?? 0)
-        ) {
-          throw errorUsuario;
-        }
+          const tokenInvalido =
+            Boolean(
+              errorUsuario &&
+                [400, 401, 403].includes(errorUsuario.status ?? 0)
+            ) ||
+            (!errorUsuario && !user);
 
-        // Si el token es inválido, limpiar la sesión local.
-        if (errorUsuario || !user) {
-          await supabase.auth.signOut({ scope: "local" });
+          // Si el token es inválido, limpiar la sesión local.
+          // Si falla la red o el servidor, conservar la sesión para consultar caché.
+          if (tokenInvalido) {
+            usuarioActivoId = null;
+            await supabase.auth.signOut({ scope: "local" });
+            await limpiarCacheDatos();
 
-          session = null;
-          tutoriales = [];
+            session = null;
+            tutoriales = [];
 
-          // Avisar y continuar con el listado público.
-          sesion.aviso =
-            "Su sesión venció. Inicie sesión otra vez.";
+            // Avisar y continuar con el listado público.
+            sesion.aviso =
+              "Su sesión venció. Inicie sesión otra vez.";
+          }
+        } catch {
+          // Sin conexión al validar el token: continuar con la sesión local.
         }
       }
 
@@ -146,29 +180,34 @@
         encabezados.Authorization =
           `Bearer ${session.access_token}`;
 
-        // Consultar el perfil y rol del usuario.
-        const urlPerfil =
-          `${URL_BASE}/rest/v1/usuarios` +
-          `?select=id,rol` +
-          `&auth_user_id=eq.${session.user.id}`;
+        try {
+          // Consultar el perfil y rol del usuario.
+          const urlPerfil =
+            `${URL_BASE}/rest/v1/usuarios` +
+            `?select=id,rol` +
+            `&auth_user_id=eq.${session.user.id}`;
 
-        const respuestaPerfil = await fetch(urlPerfil, {
-          headers: encabezados,
-        });
+          const respuestaPerfil = await fetch(urlPerfil, {
+            headers: encabezados,
+          });
 
-        if (respuestaPerfil.ok) {
-          const perfiles =
-            (await respuestaPerfil.json()) as PerfilActual[];
+          if (respuestaPerfil.ok) {
+            const perfiles =
+              (await respuestaPerfil.json()) as PerfilActual[];
 
-          if (perfiles.length > 0) {
-            sesion.perfil = perfiles[0];
+            if (perfiles.length > 0) {
+              sesion.perfil = perfiles[0];
+            } else {
+              errorPerfil =
+                "Esta cuenta no tiene un perfil de TutorHub asociado.";
+            }
           } else {
             errorPerfil =
-              "Esta cuenta no tiene un perfil de TutorHub asociado.";
+              "No se pudo comprobar el rol de la cuenta.";
           }
-        } else {
+        } catch {
           errorPerfil =
-            "No se pudo comprobar el rol de la cuenta.";
+            "No se pudo comprobar el rol de la cuenta sin conexión.";
         }
       }
 
@@ -216,6 +255,18 @@
         sesion.actual = nuevaSesion;
         sesion.cargando = false;
 
+        const nuevoUsuarioId =
+          nuevaSesion?.user.id ?? null;
+
+        // Registrar la sesión inicial recuperada sin recargar ni limpiar caché.
+        if (evento === "INITIAL_SESSION") {
+          if (!sesionInicializada) {
+            usuarioActivoId = nuevoUsuarioId;
+            sesionInicializada = true;
+          }
+          return;
+        }
+
         // Solo atender cambios de inicio o cierre.
         if (
           evento !== "SIGNED_IN" &&
@@ -229,15 +280,27 @@
           sesion.aviso = "";
         }
 
-        const nuevoUsuarioId =
-          nuevaSesion?.user.id ?? null;
+        // Si la sesión inicial aún no se había registrado, tomar este usuario
+        // sin duplicar la carga inicial ni borrar la caché.
+        if (!sesionInicializada) {
+          usuarioActivoId = nuevoUsuarioId;
+          sesionInicializada = true;
+          return;
+        }
 
-        // CORRECCIÓN:
         // Si sigue siendo el mismo usuario,
-        // no reconstruir el listado.
+        // no reconstruir el listado ni limpiar caché.
         if (nuevoUsuarioId === usuarioActivoId) {
           return;
         }
+
+        const usuarioAnteriorId = usuarioActivoId;
+        usuarioActivoId = nuevoUsuarioId;
+
+        const debeLimpiarCache =
+          evento === "SIGNED_OUT" ||
+          (usuarioAnteriorId !== null &&
+            nuevoUsuarioId !== usuarioAnteriorId);
 
         // Recargar únicamente cuando cambie
         // realmente el usuario autenticado.
@@ -252,7 +315,12 @@
           mensajeCambio = "";
           errorCambio = "";
 
-          void cargarTutoriales();
+          void (async () => {
+            if (debeLimpiarCache) {
+              await limpiarCacheDatos();
+            }
+            await cargarTutoriales();
+          })();
         }, 0);
       }
     );
