@@ -284,3 +284,81 @@ El principio aplicado es:
 Si la actualización no afecta ninguna fila, la aplicación no supone que tuvo éxito: informa al usuario y recupera los datos vigentes.
 
 Así evitamos que una copia desactualizada sobrescriba silenciosamente los cambios realizados por otro Revisor.
+
+
+---
+
+## Semana 13 · instalar y abrir sin señal
+
+Decidimos hacer que TutorHub pueda instalarse y abrir sin conexión mediante un service worker propio, manteniendo a Supabase como fuente de verdad de los datos.
+
+### D1 · Qué se guarda al instalar
+
+Durante el evento `install` de `public/sw.js`, guardamos en la caché `tutorhub-v1` los recursos de nuestra lista `BASE`:
+
+- `/`: página principal necesaria para abrir TutorHub.
+- `/manifest.webmanifest`: contiene el nombre, los colores y la configuración de instalación de la aplicación.
+- `/icono-192.png`: ícono de TutorHub de 192 × 192 píxeles.
+- `/icono-512.png`: ícono de TutorHub de 512 × 512 píxeles.
+
+Los archivos de `/assets/` no se escriben directamente en la lista porque Vite genera nombres con hash que cambian cuando se modifica su contenido. Por eso, `guardarBase()` lee el HTML almacenado y obtiene las rutas de estos archivos mediante una expresión regular.
+
+Durante la instalación no guardamos los tutoriales, sus pasos, los perfiles de usuarios ni las categorías, porque son datos que se consultan posteriormente en Supabase y pueden cambiar. Tampoco almacenamos las respuestas de autenticación.
+
+### D2 · Primero la caché o primero la red
+
+| Petición | Estrategia | Por qué |
+| --- | --- | --- |
+| `/assets/…` | Primero la caché | Los archivos generados por Vite cambian de nombre cuando cambia su contenido, por lo que podemos reutilizar los archivos almacenados. |
+| `/` (la página) | Primero la red | Permite obtener la versión actualizada de TutorHub y recuperar la copia cuando falla la conexión. |
+| Lecturas de Supabase | Primero la red | Permite consultar los tutoriales, pasos y demás datos actualizados, utilizando las copias de `tutorhub-v1` cuando no hay conexión. |
+| Escrituras | Directamente a la red | Las peticiones que no son GET no se almacenan en caché. Supabase debe confirmar los cambios antes de actualizar los datos mostrados en TutorHub. |
+
+Excluimos las rutas de `/auth/v1/` de la caché para evitar utilizar respuestas antiguas de autenticación y validación de sesión.
+
+Utilizamos `ignoreVary: true` para encontrar las respuestas almacenadas aunque existan diferencias en los encabezados indicados por `Vary`, como ocurre con `Origin` en Vite.
+
+### D3 · Lo que ve el usuario sin red
+
+#### Con una sola visita
+
+Después de borrar los datos del sitio, abrir TutorHub con conexión, iniciar sesión y recargar sin red, la aplicación abre y conserva la sesión iniciada. Sin embargo, aparece el mensaje «No se pudo comprobar el rol de la cuenta sin conexión.» y las consultas del perfil y los tutoriales fallan.
+
+Esto sucede porque `install` guardó los archivos necesarios para abrir TutorHub, pero las lecturas iniciales de Supabase todavía no estaban almacenadas en la caché.
+
+#### Al intentar escribir sin red
+
+Intentamos publicar el tutorial «Pruebaa del caso 3» (ID 8) desde una cuenta Revisor mientras estábamos sin conexión. La petición `PATCH` falló, apareció «Failed to fetch» y el tutorial permaneció en estado `en_revision`.
+
+Este comportamiento es correcto esta semana porque el service worker no almacena ni responde peticiones de escritura (`fetch` solo intercepta `GET`), y TutorHub respeta la regla de escribir primero en la fuente de verdad: solo actualiza el estado en pantalla cuando Supabase confirma la modificación. Guardar operaciones pendientes para sincronizarlas al volver la señal corresponde a la semana 14.
+
+#### Al cerrar sesión, cortar la red y recargar
+
+Después de cerrar sesión con conexión, regresar al listado, activar el modo sin conexión y recargar, TutorHub mostró «Tutoriales publicados» en lugar de «Tutoriales visibles para mí» (junto con el aviso de copia guardada de la última carga pública, `docs/taller13/capturas/d3_cierre_sesion.png`). Únicamente aparecieron los tutoriales publicados y dejaron de mostrarse los borradores y tutoriales en revisión de la cuenta anterior.
+
+Esto sucede porque Supabase Auth gestiona el cierre de sesión y `limpiarCacheDatos()` de `src/App.svelte` elimina las respuestas almacenadas de Supabase al cerrar sesión o cambiar de cuenta. Las consultas públicas realizadas posteriormente mientras aún hay conexión pueden volver a almacenarse en `tutorhub-v1`.
+
+#### Qué pasaría en una computadora compartida
+
+Si una persona deja su sesión abierta en una computadora compartida, otro usuario podría acceder a los tutoriales y datos almacenados.
+
+La función `limpiarCacheDatos()` reduce este riesgo al eliminar las copias cuando se cierra sesión o se cambia de cuenta. Sin embargo, no garantiza un aislamiento completo, especialmente si se deja la sesión abierta o existen varias pestañas realizando consultas al mismo tiempo.
+
+### D4 · La copia dice de cuándo es (reto)
+
+**Quién sabe que una respuesta salió de la caché y cómo se entera la página**
+
+El service worker sabe si la respuesta proviene de la red o de la caché. Como no puede modificar directamente el DOM, utilizamos la cabecera `X-Copia-Fecha` para comunicar esta información a TutorHub.
+
+Cuando llega una respuesta exitosa de la red, `traerYGuardar()` devuelve la respuesta original y almacena una copia con la cabecera personalizada. Cuando falla la conexión, `primeroRed()` recupera la copia y `App.svelte` lee su cabecera para mostrar el aviso.
+
+**Dónde guardamos la hora y por qué ahí**
+
+Guardamos la fecha y hora en formato ISO mediante `new Date().toISOString()` dentro de la cabecera `X-Copia-Fecha` de la respuesta almacenada en `tutorhub-v1`.
+
+Elegimos este mecanismo porque permite conservar la fecha junto a cada copia, sin utilizar otro almacenamiento ni instalar bibliotecas adicionales.
+
+**Archivos que cambiaron**
+
+- `public/sw.js`
+- `src/App.svelte`
