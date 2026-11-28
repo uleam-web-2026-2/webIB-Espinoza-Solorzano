@@ -70,6 +70,23 @@
   let error = $state("");
   let errorPerfil = $state("");
 
+  let fechaCopia = $state<string | null>(null);
+
+  function formatearFechaCopia(iso: string): string {
+    const fecha = new Date(iso);
+    if (Number.isNaN(fecha.getTime())) {
+      return iso;
+    }
+    return fecha.toLocaleString("es-EC", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  }
+
   // Estado para las modificaciones de tutoriales.
   let cambiandoId = $state<number | null>(null);
   let mensajeCambio = $state("");
@@ -107,6 +124,7 @@
     cargando = true;
     error = "";
     errorPerfil = "";
+    fechaCopia = null;
     sesion.perfil = null;
 
     try {
@@ -226,6 +244,8 @@
           `Supabase respondió con error ${respuesta.status}`
         );
       }
+      
+      fechaCopia = respuesta.headers.get("X-Copia-Fecha");
 
       tutoriales =
         (await respuesta.json()) as TutorialConCategoria[];
@@ -595,7 +615,13 @@
     {/if}
 
   {:else if ruta === "#/"}
+    {#if fechaCopia && !cargando && !error}
+      <p role="status">
+        Mostrando una copia guardada sin conexión el {formatearFechaCopia(fechaCopia)}.
+      </p>
+    {/if}
 
+    
     <Listado
       {tutoriales}
       {filtro}

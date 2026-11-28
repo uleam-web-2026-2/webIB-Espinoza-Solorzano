@@ -50,9 +50,17 @@ async function primeroRed(peticion) {
 
 async function traerYGuardar(peticion) {
   const respuesta = await fetch(peticion);
-  if (respuesta.ok) {
+  if (respuesta.ok && respuesta.status !== 204) {
+    const cabeceras = new Headers(respuesta.headers);
+    cabeceras.set("X-Copia-Fecha", new Date().toISOString());
+    const cuerpo = await respuesta.clone().arrayBuffer();
+    const copia = new Response(cuerpo, {
+      status: respuesta.status,
+      statusText: respuesta.statusText,
+      headers: cabeceras,
+    });
     const cache = await caches.open(CACHE);
-    await cache.put(peticion, respuesta.clone());
+    await cache.put(peticion, copia);
   }
   return respuesta;
 }
