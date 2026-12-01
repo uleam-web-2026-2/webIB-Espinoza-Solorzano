@@ -56,16 +56,12 @@ export async function listarRevisionesTutorial(
     `&select=*&order=fecha_revision.desc`;
 
   const respuesta = await fetch(url, {
+    cache: 'no-store',
     method: 'GET',
     headers: encabezados,
   });
 
   if (!respuesta.ok) {
-    // Si aún no se aplicó la migración SQL de revisiones (401/403), devolver vacío sin romper el detalle.
-    if (respuesta.status === 401 || respuesta.status === 403) {
-      return [];
-    }
-
     const detalle = (await respuesta.json().catch(() => null)) as {
       message?: string;
     } | null;
@@ -86,7 +82,8 @@ export async function listarRevisionesTutorial(
 export async function registrarRevisionTutorial(
   tutorialId: number,
   resultado: ResultadoRevision,
-  observaciones: string
+  observaciones: string,
+  fechaEsperada: string | null
 ): Promise<RespuestaRegistroRevision> {
   const encabezados = await construirEncabezados(true);
 
@@ -98,6 +95,7 @@ export async function registrarRevisionTutorial(
       body: JSON.stringify({
         p_tutorial_id: tutorialId,
         p_resultado: resultado,
+        p_fecha_esperada: fechaEsperada,
         p_observaciones: observaciones.trim() || null,
       }),
     }

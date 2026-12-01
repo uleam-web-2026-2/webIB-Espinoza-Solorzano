@@ -81,8 +81,8 @@ export function coincideOrigenConfiable(
 export function validarDatosPaso(campos: {
   instruccion: string;
   captura_url: string;
-  posicion_x: string;
-  posicion_y: string;
+  posicion_x: number | string | undefined;
+  posicion_y: number | string | undefined;
   pagina_url: string;
 }): ErroresValidacionPaso {
   const errores: ErroresValidacionPaso = {};
@@ -102,7 +102,7 @@ export function validarDatosPaso(campos: {
 
   const x = Number(campos.posicion_x);
   if (
-    campos.posicion_x.trim() === '' ||
+    String(campos.posicion_x ?? '').trim() === '' ||
     Number.isNaN(x) ||
     x < 0 ||
     x > 1
@@ -113,7 +113,7 @@ export function validarDatosPaso(campos: {
 
   const y = Number(campos.posicion_y);
   if (
-    campos.posicion_y.trim() === '' ||
+    String(campos.posicion_y ?? '').trim() === '' ||
     Number.isNaN(y) ||
     y < 0 ||
     y > 1

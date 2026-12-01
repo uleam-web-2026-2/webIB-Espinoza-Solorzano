@@ -51,7 +51,7 @@
 
 - **Correo de prueba:** `creador.tutorhub@example.com`.
 - **Rol:** `Creador`, enlazado por `usuarios.auth_user_id` con Supabase Authentication.
-- **Contraseña de prueba:** `hola123`.
+- **Contraseña de prueba:** se facilita al docente por un canal privado.
 
 ## 5 · Recuadro de cumplimiento
 

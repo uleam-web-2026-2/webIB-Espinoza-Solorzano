@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { traducirErrorUsuario } from './errores';
+  import { esErrorDeRed, traducirErrorUsuario } from './errores';
   import { mostrarFormato, nombreEstado } from './estado';
+  import { leerCatalogoPublico } from './catalogoPublico';
   import { listarPasosTutorial } from './pasos';
   import { listarRevisionesTutorial } from './revisiones';
   import { sesion } from './sesion.svelte';
@@ -27,8 +28,10 @@
   let pasos = $state<PasoTutorial[]>([]);
   let revisiones = $state<Revision[]>([]);
 
+  let fechaCopia = $state<string | null>(null);
   let cargando = $state(true);
   let error = $state('');
+  let errorHistorial = $state('');
 
   let puedeVerRevisiones = $derived(
     Boolean(
@@ -69,38 +72,46 @@
     });
   }
 
+  async function obtenerContenido() {
+    if (sesion.actual && tutorialInicial?.estado !== 'publicado' && navigator.onLine) {
+      try {
+        const actual = await obtenerTutorialPorId(idTutorial);
+        if (actual?.estado !== 'publicado') {
+          const lista = actual ? await listarPasosTutorial(actual.id) : [];
+          return { tutorial: actual, pasos: lista, fecha: null };
+        }
+      } catch (err) {
+        // El indicador del navegador puede seguir en línea cuando se pierde la red.
+        if (!esErrorDeRed(err)) throw err;
+      }
+    }
+    const publico = await leerCatalogoPublico(idTutorial);
+    const fila = publico.filas[0] ?? null;
+    return { tutorial: fila, pasos: fila?.pasos_tutorial ?? [], fecha: publico.fecha };
+  }
+
+  async function cargarHistorial(): Promise<void> {
+    try {
+      revisiones = await listarRevisionesTutorial(idTutorial);
+      errorHistorial = '';
+    } catch (err) {
+      errorHistorial = traducirErrorUsuario(err, 'No se pudo consultar el historial de revisiones.');
+    }
+  }
+
   async function cargarDetalle(): Promise<void> {
     cargando = true;
     error = '';
-
+    errorHistorial = '';
+    revisiones = [];
     try {
-      const encontrado =
-        tutorialInicial ?? (await obtenerTutorialPorId(idTutorial));
-
-      if (!encontrado) {
-        tutorial = null;
-        pasos = [];
-        revisiones = [];
-        return;
-      }
-
-      tutorial = encontrado;
-      pasos = await listarPasosTutorial(encontrado.id);
-
-      if (
-        sesion.perfil &&
-        (sesion.perfil.rol === 'Revisor' ||
-          sesion.perfil.id === encontrado.autor_id)
-      ) {
-        revisiones = await listarRevisionesTutorial(encontrado.id);
-      } else {
-        revisiones = [];
-      }
+      const contenido = await obtenerContenido();
+      tutorial = contenido.tutorial;
+      pasos = contenido.pasos;
+      fechaCopia = contenido.fecha;
+      if (puedeVerRevisiones && !fechaCopia) await cargarHistorial();
     } catch (err) {
-      error = traducirErrorUsuario(
-        err,
-        'No se pudo cargar el detalle del tutorial. Inténtelo nuevamente.'
-      );
+      error = traducirErrorUsuario(err, 'No se pudo cargar el detalle del tutorial. Inténtelo nuevamente.');
     } finally {
       cargando = false;
     }
@@ -156,6 +167,9 @@
     </div>
 
   {:else}
+    {#if fechaCopia}
+      <p role="status">Copia pública guardada el {formatearFecha(fechaCopia)}. Las referencias visuales requieren conexión.</p>
+    {/if}
     <article class="tarjeta-resumen" aria-labelledby="nombre-tutorial-detalle">
       <h3 id="nombre-tutorial-detalle">{tutorial.titulo}</h3>
 
@@ -204,60 +218,68 @@
                 <strong>Paso {idx + 1}:</strong> {paso.instruccion}
               </p>
 
-              <ul class="paso-metadatos">
-                <li>
-                  <strong>Referencia visual:</strong>
-                  {#if urlCapturaSegura}
-                    <a href={urlCapturaSegura} target="_blank" rel="noopener noreferrer">
-                      Abrir imagen del paso {idx + 1}
-                    </a>
-                  {:else}
-                    <span class="texto-secundario">Ruta de referencia no válida</span>
+              {#if !fechaCopia}
+                <ul class="paso-metadatos">
+                  <li>
+                    <strong>Referencia visual:</strong>
+                    {#if urlCapturaSegura}
+                      <a href={urlCapturaSegura} target="_blank" rel="noopener noreferrer">
+                        Abrir imagen del paso {idx + 1}
+                      </a>
+                    {:else}
+                      <span class="texto-secundario">Ruta de referencia no válida</span>
+                    {/if}
+                    <span class="texto-secundario">
+                      (punto focal X: {Number(paso.posicion_x).toFixed(2)}, Y: {Number(paso.posicion_y).toFixed(2)})
+                    </span>
+                  </li>
+
+                  {#if paso.elemento_html || paso.texto_elemento}
+                    <li>
+                      <strong>Elemento indicado:</strong>
+                      {#if paso.elemento_html}<code>{paso.elemento_html}</code>{/if}
+                      {#if paso.texto_elemento} «{paso.texto_elemento}»{/if}
+                    </li>
                   {/if}
-                  <span class="texto-secundario">
-                    (punto focal X: {Number(paso.posicion_x).toFixed(2)}, Y: {Number(paso.posicion_y).toFixed(2)})
-                  </span>
-                </li>
 
-                {#if paso.elemento_html || paso.texto_elemento}
-                  <li>
-                    <strong>Elemento indicado:</strong>
-                    {#if paso.elemento_html}<code>{paso.elemento_html}</code>{/if}
-                    {#if paso.texto_elemento} «{paso.texto_elemento}»{/if}
-                  </li>
-                {/if}
-
-                {#if paso.pagina_url}
-                  <li>
-                    <strong>Página objetivo:</strong>
-                    <span class="url-ajustable">{paso.pagina_url}</span>
-                  </li>
-                {/if}
-              </ul>
+                  {#if paso.pagina_url}
+                    <li>
+                      <strong>Página objetivo:</strong>
+                      <span class="url-ajustable">{paso.pagina_url}</span>
+                    </li>
+                  {/if}
+                </ul>
+              {/if}
             </li>
           {/each}
         </ol>
       {/if}
     </section>
 
-    {#if puedeVerRevisiones && revisiones.length > 0}
+    {#if puedeVerRevisiones && !fechaCopia}
       <section class="bloque-seccion" aria-labelledby="subtitulo-historial-rev">
-        <h3 id="subtitulo-historial-rev">Historial de revisiones ({revisiones.length})</h3>
-
-        <ul class="lista-revisiones">
-          {#each revisiones as rev (rev.id)}
-            <li class="item-revision">
-              <p>
-                <strong>Dictamen:</strong> {rev.resultado}
-                <span class="texto-secundario"> · {formatearFecha(rev.fecha_revision)}</span>
-              </p>
-              <p>
-                <strong>Observaciones:</strong>
-                {rev.observaciones ?? 'Sin observaciones adicionales.'}
-              </p>
-            </li>
-          {/each}
-        </ul>
+        <h3 id="subtitulo-historial-rev">Historial de revisiones</h3>
+        {#if errorHistorial}
+          <p role="alert" class="mensaje-error">{errorHistorial}</p>
+          <button type="button" onclick={() => void cargarHistorial()}>Reintentar historial</button>
+        {:else if revisiones.length === 0}
+          <p>Este tutorial todavía no tiene dictámenes registrados.</p>
+        {:else}
+          <ul class="lista-revisiones">
+            {#each revisiones as rev (rev.id)}
+              <li class="item-revision">
+                <p>
+                  <strong>Dictamen:</strong> {rev.resultado}
+                  <span class="texto-secundario"> · {formatearFecha(rev.fecha_revision)}</span>
+                </p>
+                <p>
+                  <strong>Observaciones:</strong>
+                  {rev.observaciones ?? 'Sin observaciones adicionales.'}
+                </p>
+              </li>
+            {/each}
+          </ul>
+        {/if}
       </section>
     {/if}
   {/if}

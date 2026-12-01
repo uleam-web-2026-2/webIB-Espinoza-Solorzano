@@ -1,12 +1,10 @@
 <script lang="ts">
   import {
-    CLAVE_USUARIO_CACHE,
-    limpiarCacheDatos,
     sesion,
   } from './sesion.svelte';
   import { supabase } from './supabase';
 
-  let correo = $state('creador.tutorhub@example.com');
+  let correo = $state('');
   let contrasena = $state('');
 
   let inputCorreo = $state<HTMLInputElement | null>(null);
@@ -82,9 +80,6 @@
       const { error: errorAuth } = await supabase.auth.signOut({
         scope: 'local',
       });
-
-      await limpiarCacheDatos();
-      localStorage.setItem(CLAVE_USUARIO_CACHE, 'anon');
 
       if (errorAuth) {
         throw errorAuth;

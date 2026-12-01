@@ -48,6 +48,7 @@ export async function listarPasosTutorial(
     `&select=*&order=orden.asc`;
 
   const respuesta = await fetch(url, {
+    cache: 'no-store',
     method: 'GET',
     headers: encabezados,
   });
@@ -69,164 +70,36 @@ export async function listarPasosTutorial(
   return (await respuesta.json()) as PasoTutorial[];
 }
 
-export async function crearPasoTutorial(
+export async function guardarPasoTutorial(
   tutorialId: number,
+  pasoId: number | null,
   entrada: EntradaPasoTutorial
 ): Promise<PasoTutorial> {
-  const encabezados = await construirEncabezados(true);
-  encabezados.Prefer = 'return=representation';
-
-  const respuesta = await fetch(`${URL_BASE}/rest/v1/pasos_tutorial`, {
-    method: 'POST',
-    headers: encabezados,
-    body: JSON.stringify({
-      tutorial_id: tutorialId,
-      orden: entrada.orden,
-      instruccion: entrada.instruccion.trim(),
-      captura_url: entrada.captura_url.trim(),
-      posicion_x: entrada.posicion_x,
-      posicion_y: entrada.posicion_y,
-      elemento_html: entrada.elemento_html?.trim() || null,
-      texto_elemento: entrada.texto_elemento?.trim() || null,
-      pagina_url: entrada.pagina_url?.trim() || null,
-    }),
+  const { data, error, status } = await supabase.rpc('guardar_paso_tutorial', {
+    p_tutorial_id: tutorialId,
+    p_paso_id: pasoId,
+    p_instruccion: entrada.instruccion.trim(),
+    p_captura_url: entrada.captura_url.trim(),
+    p_posicion_x: entrada.posicion_x,
+    p_posicion_y: entrada.posicion_y,
+    p_elemento_html: entrada.elemento_html,
+    p_texto_elemento: entrada.texto_elemento,
+    p_pagina_url: entrada.pagina_url,
   });
-
-  if (!respuesta.ok) {
-    const detalle = (await respuesta.json().catch(() => null)) as {
-      message?: string;
-    } | null;
-
-    throw new Error(
-      traducirRespuestaHttp(
-        respuesta.status,
-        detalle?.message,
-        'agregar el paso al borrador'
-      )
-    );
-  }
-
-  const filas = (await respuesta.json()) as PasoTutorial[];
-  if (filas.length !== 1) {
-    throw new Error(
-      'No se pudo guardar el paso. Verifique que el tutorial siga en estado Borrador.'
-    );
-  }
-
-  return filas[0];
+  if (error) throw new Error(traducirRespuestaHttp(status, error.message, 'guardar el paso'));
+  return data as PasoTutorial;
 }
 
-export async function actualizarPasoTutorial(
-  pasoId: number,
-  entrada: Omit<EntradaPasoTutorial, 'orden'>
-): Promise<PasoTutorial> {
-  const encabezados = await construirEncabezados(true);
-  encabezados.Prefer = 'return=representation';
-
-  const respuesta = await fetch(
-    `${URL_BASE}/rest/v1/pasos_tutorial?id=eq.${pasoId}&select=*`,
-    {
-      method: 'PATCH',
-      headers: encabezados,
-      body: JSON.stringify({
-        instruccion: entrada.instruccion.trim(),
-        captura_url: entrada.captura_url.trim(),
-        posicion_x: entrada.posicion_x,
-        posicion_y: entrada.posicion_y,
-        elemento_html: entrada.elemento_html?.trim() || null,
-        texto_elemento: entrada.texto_elemento?.trim() || null,
-        pagina_url: entrada.pagina_url?.trim() || null,
-      }),
-    }
-  );
-
-  if (!respuesta.ok) {
-    const detalle = (await respuesta.json().catch(() => null)) as {
-      message?: string;
-    } | null;
-
-    throw new Error(
-      traducirRespuestaHttp(
-        respuesta.status,
-        detalle?.message,
-        'guardar los cambios del paso'
-      )
-    );
-  }
-
-  const filas = (await respuesta.json()) as PasoTutorial[];
-  if (filas.length !== 1) {
-    throw new Error(
-      'No se modificó el paso. Solo el autor puede editar pasos de un tutorial en Borrador.'
-    );
-  }
-
-  return filas[0];
+export async function eliminarPasoTutorial(tutorialId: number, pasoId: number): Promise<void> {
+  const { error, status } = await supabase.rpc('eliminar_paso_tutorial', {
+    p_tutorial_id: tutorialId, p_paso_id: pasoId,
+  });
+  if (error) throw new Error(traducirRespuestaHttp(status, error.message, 'eliminar el paso'));
 }
 
-export async function eliminarPasoTutorial(pasoId: number): Promise<void> {
-  const encabezados = await construirEncabezados();
-  encabezados.Prefer = 'return=representation';
-
-  const respuesta = await fetch(
-    `${URL_BASE}/rest/v1/pasos_tutorial?id=eq.${pasoId}&select=id`,
-    {
-      method: 'DELETE',
-      headers: encabezados,
-    }
-  );
-
-  if (!respuesta.ok) {
-    const detalle = (await respuesta.json().catch(() => null)) as {
-      message?: string;
-    } | null;
-
-    throw new Error(
-      traducirRespuestaHttp(
-        respuesta.status,
-        detalle?.message,
-        'eliminar el paso'
-      )
-    );
-  }
-
-  const eliminados = (await respuesta.json()) as { id: number }[];
-  if (eliminados.length !== 1) {
-    throw new Error(
-      'No se pudo eliminar el paso. Verifique que el tutorial siga en estado Borrador.'
-    );
-  }
-}
-
-export async function intercambiarOrdenPasos(
-  pasoIdA: number,
-  pasoIdB: number
-): Promise<void> {
-  const encabezados = await construirEncabezados(true);
-
-  const respuesta = await fetch(
-    `${URL_BASE}/rest/v1/rpc/intercambiar_orden_pasos`,
-    {
-      method: 'POST',
-      headers: encabezados,
-      body: JSON.stringify({
-        p_paso_a: pasoIdA,
-        p_paso_b: pasoIdB,
-      }),
-    }
-  );
-
-  if (!respuesta.ok) {
-    const detalle = (await respuesta.json().catch(() => null)) as {
-      message?: string;
-    } | null;
-
-    throw new Error(
-      traducirRespuestaHttp(
-        respuesta.status,
-        detalle?.message,
-        'cambiar el orden de los pasos'
-      )
-    );
-  }
+export async function intercambiarOrdenPasos(tutorialId: number, pasoA: number, pasoB: number): Promise<void> {
+  const { error, status } = await supabase.rpc('intercambiar_orden_pasos', {
+    p_tutorial_id: tutorialId, p_paso_a: pasoA, p_paso_b: pasoB,
+  });
+  if (error) throw new Error(traducirRespuestaHttp(status, error.message, 'cambiar el orden de los pasos'));
 }

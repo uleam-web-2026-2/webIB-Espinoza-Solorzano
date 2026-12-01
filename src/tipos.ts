@@ -78,7 +78,6 @@ export interface TutorialConPasos extends Tutorial {
 
 // Datos para crear o editar un paso en el Editor de tutorial.
 export interface EntradaPasoTutorial {
-  orden: number;
   instruccion: string;
   captura_url: string;
   posicion_x: number;

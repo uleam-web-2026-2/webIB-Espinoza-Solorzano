@@ -3,7 +3,6 @@ import { supabase } from './supabase';
 import type {
   Categoria,
   DatosBorradorTutorial,
-  EstadoTutorial,
   Tutorial,
   TutorialConCategoria,
 } from './tipos';
@@ -46,56 +45,11 @@ async function construirEncabezados(
   return encabezados;
 }
 
-// Resultado que devuelve Supabase al intentar cambiar el estado.
-export interface ResultadoCambioTutorial {
-  codigo: number;
-  filas: Tutorial[];
-  detalleError: string | null;
-}
-
-// Actualizar el estado de un tutorial en Supabase (condicionado al estado anterior).
-export async function cambiarEstadoTutorial(
-  id: number,
-  estadoActual: EstadoTutorial,
-  nuevoEstado: EstadoTutorial
-): Promise<ResultadoCambioTutorial> {
-  const encabezados = await construirEncabezados(true);
-  encabezados.Prefer = 'return=representation';
-
-  const url =
-    `${URL_BASE}/rest/v1/tutoriales` +
-    `?id=eq.${id}` +
-    `&estado=eq.${estadoActual}` +
-    `&select=*`;
-
-  const respuesta = await fetch(url, {
-    method: 'PATCH',
-    headers: encabezados,
-    body: JSON.stringify({
-      estado: nuevoEstado,
-      fecha_actualizacion: new Date().toISOString(),
-    }),
-  });
-
-  if (!respuesta.ok) {
-    const detalle = (await respuesta.json().catch(() => null)) as {
-      message?: string;
-    } | null;
-
-    return {
-      codigo: respuesta.status,
-      filas: [],
-      detalleError: detalle?.message ?? null,
-    };
-  }
-
-  const filas = (await respuesta.json()) as Tutorial[];
-
-  return {
-    codigo: respuesta.status,
-    filas,
-    detalleError: null,
-  };
+// El servidor comprueba los pasos después de bloquear el borrador.
+export async function enviarTutorialRevision(id: number): Promise<Tutorial> {
+  const { data, error, status } = await supabase.rpc('enviar_tutorial_revision', { p_tutorial_id: id });
+  if (error) throw new Error(traducirRespuestaHttp(status, error.message, 'enviar el tutorial a revisión'));
+  return data as Tutorial;
 }
 
 // Consultar un tutorial puntual por ID (para rutas directas al detalle, editor o revisión).
@@ -111,6 +65,7 @@ export async function obtenerTutorialPorId(
     `&limit=1`;
 
   const respuesta = await fetch(url, {
+    cache: 'no-store',
     headers: encabezados,
   });
 
@@ -146,6 +101,7 @@ export async function obtenerBandejaRevision(): Promise<{
     `&order=fecha_creacion.desc`;
 
   const respuesta = await fetch(url, {
+    cache: 'no-store',
     headers: encabezados,
   });
 
@@ -184,6 +140,7 @@ export async function actualizarBorradorTutorial(
     `&select=*,categorias(nombre)`;
 
   const respuesta = await fetch(url, {
+    cache: 'no-store',
     method: 'PATCH',
     headers: encabezados,
     body: JSON.stringify({
@@ -191,7 +148,6 @@ export async function actualizarBorradorTutorial(
       descripcion: datos.descripcion?.trim() || null,
       formato: datos.formato,
       categoria_id: datos.categoria_id,
-      fecha_actualizacion: new Date().toISOString(),
     }),
   });
 

@@ -20,11 +20,9 @@
 
   let {
     idTutorial,
-    tutorialInicial = null,
     onRevisionRegistrada,
   }: {
     idTutorial: number;
-    tutorialInicial?: TutorialConCategoria | null;
     onRevisionRegistrada?: () => void;
   } = $props();
 
@@ -66,7 +64,7 @@
 
     try {
       const encontrado =
-        (await obtenerTutorialPorId(idTutorial)) ?? tutorialInicial;
+        await obtenerTutorialPorId(idTutorial);
 
       if (!encontrado) {
         tutorial = null;
@@ -132,7 +130,8 @@
       const respuesta = await registrarRevisionTutorial(
         tutorial.id,
         resultado as ResultadoRevision,
-        observaciones
+        observaciones,
+        tutorial.fecha_actualizacion
       );
 
       tutorial = {

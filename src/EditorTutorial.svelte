@@ -1,10 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { traducirErrorUsuario, traducirRespuestaHttp } from './errores';
+  import { traducirErrorUsuario } from './errores';
   import { mostrarFormato, nombreEstado } from './estado';
   import {
-    actualizarPasoTutorial,
-    crearPasoTutorial,
+    guardarPasoTutorial,
     eliminarPasoTutorial,
     intercambiarOrdenPasos,
     listarPasosTutorial,
@@ -15,7 +14,7 @@
   import { sesion } from './sesion.svelte';
   import {
     actualizarBorradorTutorial,
-    cambiarEstadoTutorial,
+    enviarTutorialRevision,
     listarCategorias,
     obtenerTutorialPorId,
   } from './tutoriales';
@@ -29,11 +28,9 @@
 
   let {
     idTutorial,
-    tutorialInicial = null,
     onTutorialActualizado,
   }: {
     idTutorial: number;
-    tutorialInicial?: TutorialConCategoria | null;
     onTutorialActualizado?: () => void;
   } = $props();
 
@@ -69,8 +66,8 @@
   let pasoEditandoId = $state<number | null>(null);
   let instruccion = $state('');
   let capturaUrl = $state('/icono-512.png');
-  let posicionX = $state('0.5');
-  let posicionY = $state('0.5');
+  let posicionX = $state<number | undefined>(0.5);
+  let posicionY = $state<number | undefined>(0.5);
   let elementoHtml = $state('');
   let textoElemento = $state('');
   let paginaUrl = $state('');
@@ -117,10 +114,7 @@
 
     try {
       const [tut, listaCats] = await Promise.all([
-        obtenerTutorialPorId(idTutorial).catch((err) => {
-          if (tutorialInicial) return tutorialInicial;
-          throw err;
-        }),
+        obtenerTutorialPorId(idTutorial),
         listarCategorias(),
       ]);
 
@@ -134,6 +128,7 @@
       }
 
       tutorial = tut;
+      if (sesion.perfil?.id !== tut.autor_id) return;
       sincronizarFormularioTutorial(tut);
 
       const [listaPasos, listaRev] = await Promise.all([
@@ -154,7 +149,8 @@
   }
 
   onMount(() => {
-    void cargarEditor();
+    if (sesion.perfil?.rol === 'Creador') void cargarEditor();
+    else cargando = false;
   });
 
   async function guardarDatosGenerales(event: SubmitEvent): Promise<void> {
@@ -229,8 +225,8 @@
     pasoEditandoId = paso.id;
     instruccion = paso.instruccion;
     capturaUrl = paso.captura_url;
-    posicionX = String(paso.posicion_x);
-    posicionY = String(paso.posicion_y);
+    posicionX = Number(paso.posicion_x);
+    posicionY = Number(paso.posicion_y);
     elementoHtml = paso.elemento_html ?? '';
     textoElemento = paso.texto_elemento ?? '';
     paginaUrl = paso.pagina_url ?? '';
@@ -245,8 +241,8 @@
     pasoEditandoId = null;
     instruccion = '';
     capturaUrl = '/icono-512.png';
-    posicionX = '0.5';
-    posicionY = '0.5';
+    posicionX = 0.5;
+    posicionY = 0.5;
     elementoHtml = '';
     textoElemento = '';
     paginaUrl = '';
@@ -280,40 +276,17 @@
     procesandoPaso = true;
 
     try {
-      if (pasoEditandoId !== null) {
-        const modificado = await actualizarPasoTutorial(pasoEditandoId, {
-          instruccion,
-          captura_url: capturaUrl,
-          posicion_x: Number(posicionX),
-          posicion_y: Number(posicionY),
-          elemento_html: elementoHtml.trim() || null,
-          texto_elemento: textoElemento.trim() || null,
-          pagina_url: paginaUrl.trim() || null,
-        });
-
-        pasos = pasos.map((item) =>
-          item.id === modificado.id ? modificado : item
-        );
-        mensajePaso = `El paso ${modificado.orden} se actualizó correctamente.`;
-      } else {
-        const siguienteOrden =
-          pasos.reduce((max, item) => Math.max(max, item.orden), 0) + 1;
-
-        const nuevo = await crearPasoTutorial(tutorial.id, {
-          orden: siguienteOrden,
-          instruccion,
-          captura_url: capturaUrl,
-          posicion_x: Number(posicionX),
-          posicion_y: Number(posicionY),
-          elemento_html: elementoHtml.trim() || null,
-          texto_elemento: textoElemento.trim() || null,
-          pagina_url: paginaUrl.trim() || null,
-        });
-
-        pasos = [...pasos, nuevo].sort((a, b) => a.orden - b.orden);
-        mensajePaso = `Se agregó el paso ${nuevo.orden} al tutorial.`;
-      }
-
+      const guardado = await guardarPasoTutorial(tutorial.id, pasoEditandoId, {
+        instruccion,
+        captura_url: capturaUrl,
+        posicion_x: Number(posicionX),
+        posicion_y: Number(posicionY),
+        elemento_html: elementoHtml.trim() || null,
+        texto_elemento: textoElemento.trim() || null,
+        pagina_url: paginaUrl.trim() || null,
+      });
+      pasos = [...pasos.filter((p) => p.id !== guardado.id), guardado].sort((a,b) => a.orden-b.orden);
+      mensajePaso = `Se guardó el paso ${guardado.orden}.`;
       limpiarFormularioPaso();
     } catch (err) {
       errorPaso = traducirErrorUsuario(
@@ -326,14 +299,14 @@
   }
 
   async function borrarPaso(paso: PasoTutorial): Promise<void> {
-    if (!puedeEditar || procesandoPaso) return;
+    if (!tutorial || !puedeEditar || procesandoPaso) return;
 
     procesandoPaso = true;
     mensajePaso = '';
     errorPaso = '';
 
     try {
-      await eliminarPasoTutorial(paso.id);
+      await eliminarPasoTutorial(tutorial.id, paso.id);
       pasos = pasos.filter((item) => item.id !== paso.id);
       if (pasoEditandoId === paso.id) {
         limpiarFormularioPaso();
@@ -363,7 +336,7 @@
     errorPaso = '';
 
     try {
-      await intercambiarOrdenPasos(actual.id, vecino.id);
+      await intercambiarOrdenPasos(tutorial.id, actual.id, vecino.id);
       pasos = await listarPasosTutorial(tutorial.id);
       mensajePaso = 'Se actualizó el orden de los pasos.';
     } catch (err) {
@@ -392,32 +365,8 @@
     enviandoRevision = true;
 
     try {
-      const resultado = await cambiarEstadoTutorial(
-        tutorial.id,
-        'borrador',
-        'en_revision'
-      );
-
-      if (resultado.codigo !== 200) {
-        throw new Error(
-          traducirRespuestaHttp(
-            resultado.codigo,
-            resultado.detalleError,
-            'enviar el tutorial a revisión'
-          )
-        );
-      }
-
-      if (resultado.filas.length !== 1) {
-        throw new Error(
-          'No se pudo enviar el tutorial a revisión. Verifique sus permisos y recargue la vista.'
-        );
-      }
-
-      tutorial = {
-        ...tutorial,
-        estado: resultado.filas[0].estado,
-      };
+      const confirmado = await enviarTutorialRevision(tutorial.id);
+      tutorial = { ...tutorial, ...confirmado };
       mensajeEnvio = `El tutorial «${tutorial.titulo}» fue enviado a revisión correctamente.`;
       onTutorialActualizado?.();
     } catch (err) {

@@ -6,7 +6,6 @@
   import { listarCategorias } from './tutoriales';
   import type {
     Categoria,
-    EstadoTutorial,
     FormatoTutorial,
     Rol,
     Tutorial,
@@ -43,6 +42,7 @@
     const datos = new FormData(formulario);
 
     const borrador = {
+      propietario: sesion.actual?.user.id ?? null,
       titulo: String(datos.get('titulo') ?? ''),
       categoria: String(datos.get('categoria') ?? ''),
       formato: String(datos.get('formato') ?? ''),
@@ -68,6 +68,10 @@
 
       const borrador = datos as Record<string, unknown>;
 
+      if (borrador.propietario !== (sesion.actual?.user.id ?? null)) {
+        sessionStorage.removeItem(CLAVE_BORRADOR);
+        return;
+      }
       titulo = typeof borrador.titulo === 'string' ? borrador.titulo : '';
       categoria =
         typeof borrador.categoria === 'string' ? borrador.categoria : '';
@@ -183,60 +187,56 @@
         );
       }
 
-      // Si no hay sesión, se envía igualmente para comprobar el rechazo HTTP 401 de RLS.
-      let autorId = 1;
+      if (!session) throw new Error('Inicie sesión como Creador para guardar el borrador.');
+      const respuestaPerfil = await fetch(
+        `${URL_BASE}/rest/v1/usuarios` +
+          `?select=id,rol` +
+          `&auth_user_id=eq.${session.user.id}`,
+        {
+          cache: 'no-store',
+          headers: {
+            apikey: CLAVE,
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        }
+      );
 
-      if (session) {
-        const respuestaPerfil = await fetch(
-          `${URL_BASE}/rest/v1/usuarios` +
-            `?select=id,rol` +
-            `&auth_user_id=eq.${session.user.id}`,
-          {
-            headers: {
-              apikey: CLAVE,
-              Authorization: `Bearer ${session.access_token}`,
-            },
-          }
+      if (!respuestaPerfil.ok) {
+        throw new Error(
+          'No se pudo verificar su cuenta en este momento. Inténtelo nuevamente.'
         );
-
-        if (!respuestaPerfil.ok) {
-          throw new Error(
-            'No se pudo verificar su cuenta en este momento. Inténtelo nuevamente.'
-          );
-        }
-
-        const perfiles = (await respuestaPerfil.json()) as {
-          id: number;
-          rol: Rol;
-        }[];
-
-        if (perfiles.length === 0) {
-          throw new Error(
-            'Su cuenta aún no tiene un perfil asignado en TutorHub.'
-          );
-        }
-
-        if (perfiles[0].rol !== 'Creador') {
-          throw new Error(
-            'Su cuenta no tiene permisos para crear tutoriales. Esta acción es exclusiva del rol Creador.'
-          );
-        }
-
-        autorId = perfiles[0].id;
       }
 
+      const perfiles = (await respuestaPerfil.json()) as {
+        id: number;
+        rol: Rol;
+      }[];
+
+      if (perfiles.length === 0) {
+        throw new Error(
+          'Su cuenta aún no tiene un perfil asignado en TutorHub.'
+        );
+      }
+
+      if (perfiles[0].rol !== 'Creador') {
+        throw new Error(
+          'Su cuenta no tiene permisos para crear tutoriales. Esta acción es exclusiva del rol Creador.'
+        );
+      }
+
+      const autorId = perfiles[0].id;
+
+      if (sesion.actual?.user.id !== session.user.id) return;
       const nuevoTutorial: {
         titulo: string;
         descripcion: string | null;
         formato: FormatoTutorial;
-        estado: EstadoTutorial;
         autor_id: number;
         categoria_id: number;
       } = {
         titulo: titulo.trim(),
         descripcion: descripcion.trim() || null,
         formato: formato as FormatoTutorial,
-        estado: 'borrador',
         autor_id: autorId,
         categoria_id: Number(categoria),
       };
@@ -247,11 +247,7 @@
           apikey: CLAVE,
           'Content-Type': 'application/json',
           Prefer: 'return=representation',
-          ...(session
-            ? {
-                Authorization: `Bearer ${session.access_token}`,
-              }
-            : {}),
+          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify(nuevoTutorial),
       });
@@ -270,9 +266,11 @@
         );
       }
 
-      const creados = (await respuesta.json().catch(() => [])) as Tutorial[];
+      const creados = (await respuesta.json()) as Tutorial[];
       const creado = creados[0] ?? null;
+      if (sesion.actual?.user.id !== session.user.id) return;
 
+      if (!creado?.id) throw new Error('El servidor no confirmó la creación del tutorial.');
       mensajeExito = `El tutorial «${titulo.trim()}» se guardó como borrador.`;
       idRecienCreado = creado?.id ?? null;
 

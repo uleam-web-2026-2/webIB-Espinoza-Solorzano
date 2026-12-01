@@ -12,8 +12,7 @@
   import { traducirErrorUsuario, traducirRespuestaHttp } from "./errores";
   import { supabase } from "./supabase";
   import {
-    CLAVE_USUARIO_CACHE,
-    limpiarCacheDatos,
+    prepararAlmacenDeSesion,
     sesion,
   } from "./sesion.svelte";
   import type { PerfilActual } from "./sesion.svelte";
@@ -24,7 +23,8 @@
     puedeCambiar,
   } from "./estado";
 
-  import { cambiarEstadoTutorial } from "./tutoriales";
+  import { enviarTutorialRevision } from "./tutoriales";
+  import { leerCatalogoPublico } from "./catalogoPublico";
   import { leerFiltro, guardarFiltro } from "./filtro";
   import type { FiltroTutorial } from "./filtro";
 
@@ -75,18 +75,6 @@
       : null
   );
 
-  let tutorialParaEditar = $derived(
-    idTutorialEditor !== null
-      ? (tutoriales.find((t) => t.id === idTutorialEditor) ?? null)
-      : null
-  );
-
-  let tutorialParaRevisar = $derived(
-    idTutorialRevision !== null
-      ? (tutoriales.find((t) => t.id === idTutorialRevision) ?? null)
-      : null
-  );
-
   // Actualizar el título del documento en cada transición SPA (WCAG 2.4.2).
   let tituloVista = $derived.by(() => {
     if (ruta === "#/" || ruta === "") return "Mis tutoriales | TutorHub";
@@ -103,8 +91,9 @@
     document.title = tituloVista;
   });
 
-  let usuarioActivoId = $state<string | null>(null);
-  let sesionInicializada = false;
+  let propietario: string | null | undefined;
+  let generacion = 0;
+  let identidad = $state(0);
 
   let cargando = $state(true);
   let error = $state("");
@@ -133,227 +122,94 @@
 
   // 2. CARGA DE TUTORIALES DESDE SUPABASE Y AISLAMIENTO DE CACHÉ POR CUENTA
   async function cargarTutoriales(): Promise<void> {
+    const carga = ++generacion;
+    const session = sesion.actual;
     cargando = true;
     error = "";
     errorPerfil = "";
     fechaCopia = null;
-    sesion.perfil = null;
-
     try {
-      if (!URL_BASE || !CLAVE_PUBLICA) {
-        throw new Error(
-          "Falta configurar la conexión con Supabase."
-        );
-      }
-
-      const {
-        data: { session: sesionGuardada },
-        error: errorSesion,
-      } = await supabase.auth.getSession();
-
-      if (errorSesion) {
-        throw new Error("No se pudo comprobar su sesión guardada.");
-      }
-
-      let session = sesionGuardada;
-
-      usuarioActivoId = session?.user.id ?? null;
-      sesionInicializada = true;
-
       if (session) {
+        const encabezados = { apikey: CLAVE_PUBLICA, Authorization: `Bearer ${session.access_token}` };
+        let perfil: PerfilActual | null = null;
         try {
-          const {
-            data: { user },
-            error: errorUsuario,
-          } = await supabase.auth.getUser();
-
-          const tokenInvalido =
-            Boolean(
-              errorUsuario &&
-                [400, 401, 403].includes(errorUsuario.status ?? 0)
-            ) ||
-            (!errorUsuario && !user);
-
-          if (tokenInvalido) {
-            usuarioActivoId = null;
-            await supabase.auth.signOut({ scope: "local" });
-            await limpiarCacheDatos();
-            localStorage.setItem(CLAVE_USUARIO_CACHE, "anon");
-
-            session = null;
-            tutoriales = [];
-
-            sesion.aviso =
-              "Su sesión venció. Inicie sesión otra vez.";
-          }
-        } catch {
-          // Sin conexión al validar el token: conservar sesión local para leer caché propia.
+          const r = await fetch(`${URL_BASE}/rest/v1/usuarios?select=id,rol&auth_user_id=eq.${session.user.id}`,
+            { headers: encabezados, cache: "no-store" });
+          if (carga !== generacion) return;
+          if (!r.ok) throw new Error(traducirRespuestaHttp(r.status, null, "comprobar el rol de la cuenta"));
+          perfil = ((await r.json()) as PerfilActual[])[0] ?? null;
+          if (carga !== generacion) return;
+          if (!perfil) errorPerfil = "Esta cuenta no tiene un perfil de TutorHub asociado.";
+        } catch (err) {
+          if (carga !== generacion) return;
+          errorPerfil = traducirErrorUsuario(err, "No se pudo comprobar el rol de la cuenta.");
         }
-      }
-
-      const uidActual = session?.user.id ?? "anon";
-      const uidGuardado = localStorage.getItem(CLAVE_USUARIO_CACHE);
-      if (uidGuardado !== null && uidGuardado !== uidActual) {
-        await limpiarCacheDatos();
-      }
-      localStorage.setItem(CLAVE_USUARIO_CACHE, uidActual);
-
-      sesion.actual = session;
-      sesion.cargando = false;
-      usuarioActivoId = session?.user.id ?? null;
-
-      const encabezados: Record<string, string> = {
-        apikey: CLAVE_PUBLICA,
-      };
-
-      if (session) {
-        encabezados.Authorization =
-          `Bearer ${session.access_token}`;
-
+        sesion.perfil = perfil;
+        let r;
         try {
-          const urlPerfil =
-            `${URL_BASE}/rest/v1/usuarios` +
-            `?select=id,rol` +
-            `&auth_user_id=eq.${session.user.id}`;
-
-          const respuestaPerfil = await fetch(urlPerfil, {
-            headers: encabezados,
-          });
-
-          if (respuestaPerfil.ok) {
-            const perfiles =
-              (await respuestaPerfil.json()) as PerfilActual[];
-
-            if (perfiles.length > 0) {
-              sesion.perfil = perfiles[0];
-            } else {
-              errorPerfil =
-                "Esta cuenta no tiene un perfil de TutorHub asociado.";
+          r = await fetch(`${URL_BASE}/rest/v1/tutoriales?select=*,categorias(nombre)&order=fecha_creacion.desc`,
+            { headers: encabezados, cache: "no-store" });
+        } catch (err) {
+          if (!(err instanceof TypeError)) throw err;
+          // Solo una caída de red habilita el catálogo anónimo. Un rechazo HTTP se muestra.
+        }
+        if (carga !== generacion) return;
+        if (r) {
+          if (!r.ok) {
+            if (r.status === 401) {
+              sesion.aviso = "Su sesión venció. Inicie sesión otra vez.";
+              const { data } = await supabase.auth.getSession();
+              if (carga === generacion && data.session?.access_token === session.access_token) {
+                await supabase.auth.signOut({ scope: "local" });
+              }
             }
-          } else {
-            errorPerfil =
-              "No se pudo comprobar el rol de la cuenta.";
+            throw new Error(traducirRespuestaHttp(r.status, null, "cargar el listado de tutoriales"));
           }
-        } catch {
-          errorPerfil =
-            "No se pudo comprobar el rol de la cuenta sin conexión.";
+          const filas = await r.json() as TutorialConCategoria[];
+          if (carga !== generacion) return;
+          tutoriales = filas;
+          // Calentar solo la consulta anónima, incluso si la persona visitó el sitio con sesión.
+          void leerCatalogoPublico().catch(() => {});
+          return;
         }
       }
-
-      const url =
-        `${URL_BASE}/rest/v1/tutoriales` +
-        `?select=*,categorias(nombre)` +
-        `&order=fecha_creacion.desc`;
-
-      const respuesta = await fetch(url, {
-        headers: encabezados,
-      });
-
-      if (!respuesta.ok) {
-        throw new Error(
-          traducirRespuestaHttp(
-            respuesta.status,
-            null,
-            "cargar el listado de tutoriales"
-          )
-        );
-      }
-
-      fechaCopia = respuesta.headers.get("X-Copia-Fecha");
-
-      tutoriales =
-        (await respuesta.json()) as TutorialConCategoria[];
+      const copia = await leerCatalogoPublico();
+      if (carga !== generacion) return;
+      tutoriales = copia.filas;
+      fechaCopia = copia.fecha;
     } catch (err) {
-      error = traducirErrorUsuario(
-        err,
-        "No se pudieron cargar los tutoriales en este momento."
-      );
+      if (carga !== generacion) return;
+      error = traducirErrorUsuario(err, "No se pudieron cargar los tutoriales.");
     } finally {
-      cargando = false;
-      sesion.cargando = false;
+      if (carga === generacion) {
+        cargando = false;
+        sesion.cargando = false;
+      }
     }
   }
 
-  // 3. CONTROL CENTRALIZADO DE LA SESIÓN
   onMount(() => {
-    let componenteActivo = true;
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange(
-      (evento, nuevaSesion) => {
-        sesion.actual = nuevaSesion;
-        sesion.cargando = false;
-
-        const nuevoUsuarioId =
-          nuevaSesion?.user.id ?? null;
-
-        if (evento === "INITIAL_SESSION") {
-          if (!sesionInicializada) {
-            usuarioActivoId = nuevoUsuarioId;
-            sesionInicializada = true;
-          }
-          return;
-        }
-
-        if (
-          evento !== "SIGNED_IN" &&
-          evento !== "SIGNED_OUT"
-        ) {
-          return;
-        }
-
-        if (evento === "SIGNED_IN") {
-          sesion.aviso = "";
-        }
-
-        if (!sesionInicializada) {
-          usuarioActivoId = nuevoUsuarioId;
-          sesionInicializada = true;
-          return;
-        }
-
-        if (nuevoUsuarioId === usuarioActivoId) {
-          return;
-        }
-
-        const usuarioAnteriorId = usuarioActivoId;
-        usuarioActivoId = nuevoUsuarioId;
-
-        const debeLimpiarCache =
-          evento === "SIGNED_OUT" ||
-          (usuarioAnteriorId !== null &&
-            nuevoUsuarioId !== usuarioAnteriorId);
-
-        setTimeout(() => {
-          if (!componenteActivo) {
-            return;
-          }
-
-          tutoriales = [];
-          sesion.perfil = null;
-
-          mensajeCambio = "";
-          errorCambio = "";
-
-          void (async () => {
-            if (debeLimpiarCache) {
-              await limpiarCacheDatos();
-            }
-            await cargarTutoriales();
-          })();
-        }, 0);
-      }
-    );
-
     filtro = leerFiltro();
-    void cargarTutoriales();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((evento, actual) => {
+      const uid = actual?.user.id ?? null;
+      sesion.actual = actual;
+      if (uid === propietario && evento !== "TOKEN_REFRESHED") return;
+      if (uid !== propietario) {
+        propietario = uid;
+        ++identidad;
+        prepararAlmacenDeSesion(uid);
+        tutoriales = [];
+        sesion.perfil = null;
+        sesion.cargando = true;
+        if (uid) sesion.aviso = "";
+        mensajeCambio = ""; errorCambio = ""; cambiandoId = null;
+      }
+      // Salir primero del callback del SDK, que mantiene el bloqueo de Auth.
+      const pendiente = ++generacion;
+      setTimeout(() => { if (pendiente === generacion) void cargarTutoriales(); }, 0);
+    });
     navegacionInicial = false;
-
-    return () => {
-      componenteActivo = false;
-      subscription.unsubscribe();
-    };
+    return () => { ++generacion; subscription.unsubscribe(); };
   });
 
   // 4. TRANSICIONES RÁPIDAS DESDE EL LISTADO (EXCLUSIVAS DEL CREADOR AUTOR)
@@ -381,44 +237,6 @@
     );
   }
 
-  // 5. COMPROBAR PASOS DEL TUTORIAL ANTES DE ENVIAR A REVISIÓN
-  async function tienePasos(
-    idTutorial: number
-  ): Promise<boolean> {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (!session) {
-      throw new Error(
-        "Inicie sesión para enviar tutoriales a revisión."
-      );
-    }
-
-    const url =
-      `${URL_BASE}/rest/v1/pasos_tutorial` +
-      `?select=id&tutorial_id=eq.${idTutorial}&limit=1`;
-
-    const respuesta = await fetch(url, {
-      headers: {
-        apikey: CLAVE_PUBLICA,
-        Authorization: `Bearer ${session.access_token}`,
-      },
-    });
-
-    if (!respuesta.ok) {
-      throw new Error(
-        "No se pudieron comprobar los pasos del tutorial."
-      );
-    }
-
-    const pasos =
-      (await respuesta.json()) as { id: number }[];
-
-    return pasos.length > 0;
-  }
-
-  // 6. CAMBIAR ESTADO EN SUPABASE (FUENTE DE VERDAD PRIMERO)
   async function cambiarEstado(
     tutorial: TutorialConCategoria,
     nuevo: EstadoTutorial
@@ -438,51 +256,11 @@
 
     cambiandoId = tutorial.id;
 
+    const cuenta = identidad;
     try {
-      if (
-        tutorial.estado === "borrador" &&
-        nuevo === "en_revision"
-      ) {
-        const tieneAlMenosUnPaso =
-          await tienePasos(tutorial.id);
-
-        if (!tieneAlMenosUnPaso) {
-          errorCambio =
-            "El tutorial necesita al menos un paso registrado antes " +
-            "de enviarse a revisión. Use «Editar borrador» para agregarlo.";
-          return;
-        }
-      }
-
-      const resultado = await cambiarEstadoTutorial(
-        tutorial.id,
-        tutorial.estado,
-        nuevo
-      );
-
-      if (resultado.codigo !== 200) {
-        errorCambio = traducirRespuestaHttp(
-          resultado.codigo,
-          resultado.detalleError,
-          "cambiar el estado del tutorial"
-        );
-        return;
-      }
-
-      if (resultado.filas.length !== 1) {
-        await cargarTutoriales();
-
-        errorCambio =
-          "No se modificó el tutorial. Puede que no " +
-          "tenga permiso o que otra persona haya " +
-          "cambiado su estado. Se actualizó el listado.";
-
-        return;
-      }
-
-      const estadoConfirmado =
-        resultado.filas[0].estado;
-
+      const confirmado = await enviarTutorialRevision(tutorial.id);
+      if (cuenta !== identidad) return;
+      const estadoConfirmado = confirmado.estado;
       tutoriales = tutoriales.map((item) =>
         item.id === tutorial.id
           ? {
@@ -496,12 +274,13 @@
         `El tutorial «${tutorial.titulo}» pasó a ` +
         `«${nombreEstado(estadoConfirmado)}».`;
     } catch (err) {
+      if (cuenta !== identidad) return;
       errorCambio = traducirErrorUsuario(
         err,
         "No se pudo cambiar el estado del tutorial."
       );
     } finally {
-      cambiandoId = null;
+      if (cuenta === identidad) cambiandoId = null;
     }
   }
 
@@ -512,6 +291,7 @@
 </script>
 
 <svelte:window
+  onpageshow={(evento) => { if (evento.persisted) window.location.reload(); }}
   onhashchange={() => {
     ruta = window.location.hash || "#/";
     if (!navegacionInicial) {
@@ -594,7 +374,10 @@
     </p>
   {/if}
 
-  {#if ruta === "#/acceso"}
+  {#key identidad}
+  {#if sesion.cargando}
+    <p role="status">Comprobando la sesión de TutorHub...</p>
+  {:else if ruta === "#/acceso"}
     <Autenticacion />
 
   {:else if ruta === "#/nuevo"}
@@ -606,7 +389,6 @@
     {#key idTutorialEditor}
       <EditorTutorial
         idTutorial={idTutorialEditor}
-        tutorialInicial={tutorialParaEditar}
         onTutorialActualizado={() => void cargarTutoriales()}
       />
     {/key}
@@ -618,7 +400,6 @@
     {#key idTutorialRevision}
       <RevisionTutorial
         idTutorial={idTutorialRevision}
-        tutorialInicial={tutorialParaRevisar}
         onRevisionRegistrada={() => void cargarTutoriales()}
       />
     {/key}
@@ -637,7 +418,7 @@
   {:else if ruta === "#/" || ruta === ""}
     {#if fechaCopia && !cargando && !error}
       <p role="status" class="mensaje-aviso">
-        Mostrando una copia guardada sin conexión el {formatearFechaCopia(fechaCopia)}
+        Mostrando solo el catálogo público. Copia guardada el {formatearFechaCopia(fechaCopia)}
       </p>
     {/if}
 
@@ -665,4 +446,5 @@
       <p><a href="#/">Volver a Mis tutoriales</a></p>
     </section>
   {/if}
+  {/key}
 </main>

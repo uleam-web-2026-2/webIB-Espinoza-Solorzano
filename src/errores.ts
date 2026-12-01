@@ -65,17 +65,6 @@ export function traducirRespuestaHttp(
   const detalle = (detalleServidor ?? '').trim();
   const minusculas = detalle.toLowerCase();
 
-  // Conservar mensajes de negocio explícitos emitidos por funciones RPC en español.
-  if (
-    detalle &&
-    (detalle.includes('Revisor') ||
-      detalle.includes('observaciones') ||
-      detalle.includes('en revisión') ||
-      detalle.includes('pasos'))
-  ) {
-    return detalle;
-  }
-
   if (
     minusculas.includes('could not find the function') ||
     minusculas.includes('pgrst202')
@@ -93,6 +82,11 @@ export function traducirRespuestaHttp(
     minusculas.includes('row-level security')
   ) {
     return `Su cuenta no tiene permisos para ${accion}.`;
+  }
+
+  if (status === 0) return 'Sin conexión con el servidor. Inténtelo nuevamente.';
+  if (detalle && /^(Se necesita |Revise |Indique |Ambos pasos |El paso |El tutorial |Solo el Creador |No puede revisar )/.test(detalle)) {
+    return detalle;
   }
 
   if (status === 404) {
