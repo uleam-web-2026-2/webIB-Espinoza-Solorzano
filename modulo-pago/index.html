@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>TutorHub · Pasarela de pago</title>
+    <link rel="stylesheet" href="/src/demo.css" />
+  </head>
+  <body>
+    <header class="barra-superior">
+      <div class="contenedor barra-contenido">
+        <div class="marca">
+          <svg
+            class="logo-icono"
+            viewBox="0 0 24 24"
+            width="28"
+            height="28"
+            aria-hidden="true"
+          >
+            <polygon points="5,3 20,12 5,21" fill="#7c5dfa" />
+          </svg>
+          <span class="logo-texto">TutorHub</span>
+        </div>
+        <span class="etiqueta-entorno">Pasarela independiente</span>
+      </div>
+    </header>
+
+    <main class="contenedor">
+      <section class="portada" aria-labelledby="titulo-principal">
+        <h1 id="titulo-principal">Finalizar pago en TutorHub</h1>
+        <p>
+          Los montos, pedidos y cupones llegan dinámicamente desde la aplicación
+          principal. Aquí puedes comprobar distintos escenarios y la navegación
+          por teclado de forma independiente.
+        </p>
+      </section>
+
+      <div class="rejilla">
+        <section class="columna-pasarela" aria-label="Formulario de pago">
+          <modulo-pago
+            id="pasarela"
+            monto="12.50"
+            pedido="tutorial-101"
+            cupon="BIENVENIDA10"
+          ></modulo-pago>
+        </section>
+
+        <div class="columna-lateral">
+          <section class="panel" aria-labelledby="titulo-escenario">
+            <h2 id="titulo-escenario">Simular datos del pedido</h2>
+            <p class="texto-ayuda">
+              Cambia el plan, el monto o el cupón para ver cómo el módulo se
+              actualiza en tiempo real.
+            </p>
+
+            <form id="form-escenario" class="form-escenario">
+              <div class="campo-lateral">
+                <label for="cfg-escenario">Escenario rápido</label>
+                <select id="cfg-escenario" name="escenario">
+                  <option value="tutorial-101|12.50|BIENVENIDA10" selected>
+                    Revisión prioritaria ($12,50 · BIENVENIDA10)
+                  </option>
+                  <option value="suscripcion-pro|9.99|TUTOR20">
+                    Suscripción TutorHub Pro ($9,99 · TUTOR20)
+                  </option>
+                  <option value="paquete-aula|25.00|ESTUDIANTE15">
+                    Paquete institucional ($25,00 · ESTUDIANTE15)
+                  </option>
+                  <option value="tutorial-204|15.00|">
+                    Sin cupón ($15,00)
+                  </option>
+                  <option value="tutorial-205|12.50|GRATIS">
+                    Cupón inválido ($12,50 · GRATIS)
+                  </option>
+                </select>
+              </div>
+
+              <div class="fila-lateral">
+                <div class="campo-lateral">
+                  <label for="cfg-pedido">Pedido</label>
+                  <input
+                    id="cfg-pedido"
+                    name="pedido"
+                    type="text"
+                    value="tutorial-101"
+                  />
+                </div>
+
+                <div class="campo-lateral">
+                  <label for="cfg-monto">Monto (USD)</label>
+                  <input
+                    id="cfg-monto"
+                    name="monto"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    value="12.50"
+                  />
+                </div>
+              </div>
+
+              <div class="campo-lateral">
+                <label for="cfg-cupon">Cupón</label>
+                <input
+                  id="cfg-cupon"
+                  name="cupon"
+                  type="text"
+                  value="BIENVENIDA10"
+                  placeholder="BIENVENIDA10, TUTOR20 o vacío"
+                />
+              </div>
+
+              <button type="submit" class="btn-secundario">
+                Actualizar valores
+              </button>
+            </form>
+          </section>
+
+          <aside class="panel" aria-labelledby="titulo-actividad">
+            <h2 id="titulo-actividad">Actividad de la pasarela</h2>
+            <p class="texto-ayuda">
+              Cada pago aprobado o rechazado registra aquí su respuesta para la
+              comprobación independiente.
+            </p>
+            <ol id="eventos" class="lista-eventos" aria-live="polite"></ol>
+          </aside>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="/src/demo.ts"></script>
+  </body>
+</html>
