@@ -4,8 +4,8 @@ Microfrontend independiente construido con **Lit** y **TypeScript**, compilado c
 
 ## Dirección publicada
 
-- **Página independiente de verificación:** *Pendiente de publicación en Render.*
-- **Script del componente web:** *Pendiente (`https://<url-render>/modulo-pago.js`).*
+- **Página independiente de verificación:** `https://tutorhub-modulo-pago.onrender.com/`
+- **Script del componente web:** `https://tutorhub-modulo-pago.onrender.com/modulo-pago.js`
 
 ## Contrato del componente `<modulo-pago>`
 
@@ -55,7 +55,7 @@ Este módulo no se conecta a ningún banco, no cobra dinero real y rechaza cualq
 No instalar como dependencia de `npm`. Cargar en tiempo de ejecución con `<script type="module">`:
 
 ```html
-<script type="module" src="https://<url-render>/modulo-pago.js"></script>
+<script type="module" src="[https://tutorhub-modulo-pago.onrender.com/modulo-pago.js](https://tutorhub-modulo-pago.onrender.com/modulo-pago.js)"></script>
 <modulo-pago monto="12.50" pedido="tutorial-101" cupon="BIENVENIDA10"></modulo-pago>
 ```
 
