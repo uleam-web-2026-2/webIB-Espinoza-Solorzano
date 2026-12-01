@@ -1,11 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { traducirErrorUsuario } from './errores';
+  import { sesion } from './sesion.svelte';
   import { supabase } from './supabase';
+  import { listarCategorias } from './tutoriales';
   import type {
     Categoria,
     EstadoTutorial,
     FormatoTutorial,
     Rol,
+    Tutorial,
   } from './tipos';
 
   let {
@@ -22,7 +26,11 @@
   let formato = $state('');
   let descripcion = $state('');
 
-  // Fase 4: conservar el borrador en esta pestaña.
+  let inputTitulo = $state<HTMLInputElement | null>(null);
+  let selectCategoria = $state<HTMLSelectElement | null>(null);
+  let selectFormato = $state<HTMLSelectElement | null>(null);
+
+  // Conservar el borrador temporal en la pestaña actual (Semana 10).
   const CLAVE_BORRADOR = 'tutorhub.borrador';
 
   function guardarBorrador(evento: Event): void {
@@ -41,10 +49,7 @@
       descripcion: String(datos.get('descripcion') ?? ''),
     };
 
-    sessionStorage.setItem(
-      CLAVE_BORRADOR,
-      JSON.stringify(borrador)
-    );
+    sessionStorage.setItem(CLAVE_BORRADOR, JSON.stringify(borrador));
   }
 
   function recuperarBorrador(): void {
@@ -63,18 +68,12 @@
 
       const borrador = datos as Record<string, unknown>;
 
-      titulo = typeof borrador.titulo === 'string'
-        ? borrador.titulo : '';
-
-      categoria = typeof borrador.categoria === 'string'
-        ? borrador.categoria : '';
-
-      formato = typeof borrador.formato === 'string'
-        ? borrador.formato : '';
-
-      descripcion = typeof borrador.descripcion === 'string'
-        ? borrador.descripcion : '';
-
+      titulo = typeof borrador.titulo === 'string' ? borrador.titulo : '';
+      categoria =
+        typeof borrador.categoria === 'string' ? borrador.categoria : '';
+      formato = typeof borrador.formato === 'string' ? borrador.formato : '';
+      descripcion =
+        typeof borrador.descripcion === 'string' ? borrador.descripcion : '';
     } catch {
       sessionStorage.removeItem(CLAVE_BORRADOR);
     }
@@ -87,9 +86,9 @@
   let submitted = $state(false);
   let procesando = $state(false);
   let mensajeExito = $state('');
+  let idRecienCreado = $state<number | null>(null);
   let errorServidor = $state('');
 
-  // Validaciones de cliente (Demostración 3)
   let errorTitulo = $derived(submitted && titulo.trim() === '');
   let errorCategoria = $derived(submitted && categoria === '');
   let errorFormato = $derived(submitted && formato === '');
@@ -101,7 +100,11 @@
   ): string {
     const texto = (mensaje ?? '').toLowerCase();
 
-    if (!tieneSesion || status === 401 || texto.includes('permission denied')) {
+    if (
+      !tieneSesion ||
+      status === 401 ||
+      texto.includes('permission denied')
+    ) {
       return 'No se pudo guardar el tutorial. Inicie sesión con una cuenta de Creador para continuar.';
     }
 
@@ -112,48 +115,14 @@
     return 'No se pudo guardar el tutorial en este momento. Inténtelo nuevamente.';
   }
 
-  function traducirErrorFormulario(err: unknown, respaldo: string): string {
-    if (err instanceof Error) {
-      const texto = err.message.toLowerCase();
-
-      if (texto.includes('failed to fetch') || texto.includes('networkerror')) {
-        return 'Sin conexión a internet. Verifique su red e inténtelo nuevamente.';
-      }
-
-      return err.message;
-    }
-
-    return respaldo;
-  }
-
-  // Obtener categorías reales desde Supabase
   async function cargarCategorias(): Promise<void> {
     cargandoCategorias = true;
     errorCategorias = '';
 
     try {
-      if (!URL_BASE || !CLAVE) {
-        throw new Error('El servicio no está disponible en este momento.');
-      }
-
-      const respuesta = await fetch(
-        `${URL_BASE}/rest/v1/categorias?select=*&order=nombre.asc`,
-        {
-          headers: {
-            apikey: CLAVE,
-          },
-        }
-      );
-
-      if (!respuesta.ok) {
-        throw new Error(
-          'No se pudieron cargar las categorías disponibles. Inténtelo nuevamente.'
-        );
-      }
-
-      categorias = (await respuesta.json()) as Categoria[];
+      categorias = await listarCategorias();
     } catch (err) {
-      errorCategorias = traducirErrorFormulario(
+      errorCategorias = traducirErrorUsuario(
         err,
         'No se pudieron cargar las categorías.'
       );
@@ -167,16 +136,32 @@
     void cargarCategorias();
   });
 
-  // Crear tutorial mediante una petición POST real
+  function enfocarPrimerInvalido(): void {
+    if (titulo.trim() === '') {
+      inputTitulo?.focus();
+      return;
+    }
+
+    if (categoria === '') {
+      selectCategoria?.focus();
+      return;
+    }
+
+    if (formato === '') {
+      selectFormato?.focus();
+    }
+  }
+
   async function handleSubmit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
 
     submitted = true;
     mensajeExito = '';
+    idRecienCreado = null;
     errorServidor = '';
 
-    // Si los campos son inválidos, NO se envía POST
     if (titulo.trim() === '' || categoria === '' || formato === '') {
+      enfocarPrimerInvalido();
       return;
     }
 
@@ -187,7 +172,6 @@
         throw new Error('El servicio no está disponible en este momento.');
       }
 
-      // Consultar si existe una sesión de Supabase
       const {
         data: { session },
         error: errorSesion,
@@ -199,13 +183,10 @@
         );
       }
 
-      // El ID 1 corresponde al Creador de prueba.
-      // Se usa sin sesión solo para demostrar el
-      // rechazo del servidor con datos completos.
+      // Si no hay sesión, se envía igualmente para comprobar el rechazo HTTP 401 de RLS.
       let autorId = 1;
 
       if (session) {
-        // Consultar el perfil real del usuario autenticado
         const respuestaPerfil = await fetch(
           `${URL_BASE}/rest/v1/usuarios` +
             `?select=id,rol` +
@@ -241,11 +222,9 @@
           );
         }
 
-        // Usar el ID real, no uno fijo
         autorId = perfiles[0].id;
       }
 
-      // Datos que enviaremos a la tabla tutoriales
       const nuevoTutorial: {
         titulo: string;
         descripcion: string | null;
@@ -262,13 +241,12 @@
         categoria_id: Number(categoria),
       };
 
-      // Petición POST a Supabase
-      const respuesta = await fetch(`${URL_BASE}/rest/v1/tutoriales`, {
+      const respuesta = await fetch(`${URL_BASE}/rest/v1/tutoriales?select=*`, {
         method: 'POST',
         headers: {
           apikey: CLAVE,
           'Content-Type': 'application/json',
-          Prefer: 'return=minimal',
+          Prefer: 'return=representation',
           ...(session
             ? {
                 Authorization: `Bearer ${session.access_token}`,
@@ -292,11 +270,12 @@
         );
       }
 
-      // Solo mostrar éxito cuando Supabase confirma el POST
-      mensajeExito = `El tutorial «${titulo.trim()}» se guardó como borrador y ya aparece en el listado.`;
+      const creados = (await respuesta.json().catch(() => [])) as Tutorial[];
+      const creado = creados[0] ?? null;
 
-      // Limpiar campos después del éxito
-      // Eliminar el borrador solo después del POST exitoso.
+      mensajeExito = `El tutorial «${titulo.trim()}» se guardó como borrador.`;
+      idRecienCreado = creado?.id ?? null;
+
       sessionStorage.removeItem(CLAVE_BORRADOR);
       titulo = '';
       categoria = '';
@@ -304,15 +283,12 @@
       descripcion = '';
       submitted = false;
 
-      // Avisar a App.svelte para actualizar el listado
       onTutorialCreado?.();
     } catch (err) {
-      errorServidor = traducirErrorFormulario(
+      errorServidor = traducirErrorUsuario(
         err,
         'No se pudo guardar el tutorial. Inténtelo nuevamente.'
       );
-
-      // En caso de error NO limpiamos los campos
     } finally {
       procesando = false;
     }
@@ -322,96 +298,120 @@
 <section class="nuevo-tutorial" aria-labelledby="titulo-nuevo">
   <h2 id="titulo-nuevo">Nuevo tutorial</h2>
 
+  {#if !sesion.cargando && !sesion.actual}
+    <p class="mensaje-aviso" role="status">
+      Para registrar un borrador necesita iniciar sesión con una cuenta de rol <strong>Creador</strong> en <a href="#/acceso">Acceso</a>. Su borrador escrito aquí se conserva en esta pestaña.
+    </p>
+  {:else if !sesion.cargando && sesion.perfil && sesion.perfil.rol !== 'Creador'}
+    <p class="mensaje-aviso" role="status">
+      Su sesión actual tiene rol <strong>{sesion.perfil.rol}</strong>. Solo las cuentas con rol <strong>Creador</strong> pueden crear tutoriales.
+    </p>
+  {/if}
+
+  {#if cargandoCategorias}
+    <p role="status" class="bloque-estado">Cargando categorías disponibles...</p>
+  {:else if errorCategorias}
+    <div class="bloque-alerta" role="alert">
+      <p class="mensaje-error">{errorCategorias}</p>
+      <button type="button" onclick={() => void cargarCategorias()}>
+        Reintentar categorías
+      </button>
+    </div>
+  {:else if categorias.length === 0}
+    <p role="status" class="bloque-estado">
+      No hay categorías configuradas en este momento. Intente recargar más tarde.
+    </p>
+  {/if}
+
   <form
     onsubmit={handleSubmit}
     oninput={guardarBorrador}
     novalidate
+    aria-labelledby="titulo-nuevo"
   >
-    <label for="titulo">Título del tutorial</label>
-    <input
-      id="titulo"
-      name="titulo"
-      type="text"
-      bind:value={titulo}
-      required
-      aria-invalid={errorTitulo}
-      aria-describedby={errorTitulo ? 'titulo-error' : undefined}
-    />
+    <div class="grupo-campo">
+      <label for="titulo">Título del tutorial (obligatorio)</label>
+      <input
+        bind:this={inputTitulo}
+        id="titulo"
+        name="titulo"
+        type="text"
+        bind:value={titulo}
+        required
+        aria-invalid={errorTitulo ? 'true' : undefined}
+        aria-describedby={errorTitulo ? 'titulo-error' : undefined}
+      />
 
-    {#if errorTitulo}
-      <p id="titulo-error" class="mensaje-error" role="alert">
-        Escriba un título para el tutorial.
-      </p>
-    {/if}
+      {#if errorTitulo}
+        <p id="titulo-error" class="mensaje-error" role="alert">
+          Escriba un título para el tutorial.
+        </p>
+      {/if}
+    </div>
 
-    <label for="categoria">Categoría</label>
-    <select
-      id="categoria"
-      name="categoria"
-      bind:value={categoria}
-      required
-      aria-invalid={errorCategoria}
-      aria-describedby={errorCategoria ? 'categoria-error' : undefined}
-    >
-      <option value="">Seleccione una categoría</option>
+    <div class="grupo-campo">
+      <label for="categoria">Categoría (obligatorio)</label>
+      <select
+        bind:this={selectCategoria}
+        id="categoria"
+        name="categoria"
+        bind:value={categoria}
+        required
+        aria-invalid={errorCategoria ? 'true' : undefined}
+        aria-describedby={errorCategoria ? 'categoria-error' : undefined}
+      >
+        <option value="">Seleccione una categoría</option>
 
-      {#each categorias as item (item.id)}
-        <option value={String(item.id)}>
-          {item.nombre}
-        </option>
-      {/each}
-    </select>
+        {#each categorias as item (item.id)}
+          <option value={String(item.id)}>
+            {item.nombre}
+          </option>
+        {/each}
+      </select>
 
-    {#if cargandoCategorias}
-      <p role="status">Cargando categorías...</p>
-    {/if}
+      {#if errorCategoria}
+        <p id="categoria-error" class="mensaje-error" role="alert">
+          Seleccione una categoría para el tutorial.
+        </p>
+      {/if}
+    </div>
 
-    {#if errorCategorias}
-      <p class="mensaje-error" role="alert">
-        {errorCategorias}
-      </p>
-      <button type="button" onclick={cargarCategorias}>
-        Reintentar categorías
-      </button>
-    {/if}
+    <div class="grupo-campo">
+      <label for="formato">Formato (obligatorio)</label>
+      <select
+        bind:this={selectFormato}
+        id="formato"
+        name="formato"
+        bind:value={formato}
+        required
+        aria-invalid={errorFormato ? 'true' : undefined}
+        aria-describedby={errorFormato ? 'formato-error' : undefined}
+      >
+        <option value="">Seleccione un formato</option>
+        <option value="paso-a-paso">Paso a paso</option>
+        <option value="video">Video</option>
+        <option value="interactivo">Interactivo</option>
+      </select>
 
-    {#if errorCategoria}
-      <p id="categoria-error" class="mensaje-error" role="alert">
-        Seleccione una categoría para el tutorial.
-      </p>
-    {/if}
+      {#if errorFormato}
+        <p id="formato-error" class="mensaje-error" role="alert">
+          Seleccione el formato del tutorial.
+        </p>
+      {/if}
+    </div>
 
-    <label for="formato">Formato</label>
-    <select
-      id="formato"
-      name="formato"
-      bind:value={formato}
-      required
-      aria-invalid={errorFormato}
-      aria-describedby={errorFormato ? 'formato-error' : undefined}
-    >
-      <option value="">Seleccione un formato</option>
-      <option value="paso-a-paso">Paso a paso</option>
-      <option value="video">Video</option>
-      <option value="interactivo">Interactivo</option>
-    </select>
-
-    {#if errorFormato}
-      <p id="formato-error" class="mensaje-error" role="alert">
-        Seleccione el formato del tutorial.
-      </p>
-    {/if}
-
-    <label for="descripcion">Descripción o resumen</label>
-    <input
-      id="descripcion"
-      name="descripcion"
-      type="text"
-      bind:value={descripcion}
-    />
+    <div class="grupo-campo">
+      <label for="descripcion">Descripción o resumen (opcional)</label>
+      <textarea
+        id="descripcion"
+        name="descripcion"
+        rows="3"
+        bind:value={descripcion}
+      ></textarea>
+    </div>
 
     <button type="submit" disabled={procesando}>
-      {procesando ? 'Guardando...' : 'Crear tutorial'}
+      {procesando ? 'Guardando...' : 'Crear tutorial en borrador'}
     </button>
 
     {#if errorServidor}
@@ -421,9 +421,14 @@
     {/if}
 
     {#if mensajeExito}
-      <p class="mensaje-exito" role="status">
-        {mensajeExito}
-      </p>
+      <div class="mensaje-exito" role="status">
+        <p>{mensajeExito}</p>
+        {#if idRecienCreado !== null}
+          <p>
+            Continúe ahora en <a href={`#/tutoriales/${idRecienCreado}/editar`}>Editar borrador y agregar pasos</a> o vuelva a <a href="#/">Mis tutoriales</a>.
+          </p>
+        {/if}
+      </div>
     {/if}
   </form>
 </section>

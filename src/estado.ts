@@ -1,5 +1,5 @@
 
-import type { EstadoTutorial, Rol } from './tipos';
+import type { EstadoTutorial, FormatoTutorial, Rol } from './tipos';
 
 // Estados permitidos de los tutoriales.
 export const ESTADOS_TUTORIAL: EstadoTutorial[] = [
@@ -21,6 +21,21 @@ export function nombreEstado(
   }
 
   return 'Publicado';
+}
+
+// Traduce el formato técnico a texto legible para el usuario.
+export function mostrarFormato(
+  formato: FormatoTutorial
+): string {
+  if (formato === 'paso-a-paso') {
+    return 'Paso a paso';
+  }
+
+  if (formato === 'video') {
+    return 'Video';
+  }
+
+  return 'Interactivo';
 }
 
 // Máquina de estados de TutorHub.

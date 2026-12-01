@@ -76,3 +76,30 @@ export interface TutorialConPasos extends Tutorial {
   pasos_tutorial: PasoTutorial[];
 }
 
+// Datos para crear o editar un paso en el Editor de tutorial.
+export interface EntradaPasoTutorial {
+  orden: number;
+  instruccion: string;
+  captura_url: string;
+  posicion_x: number;
+  posicion_y: number;
+  elemento_html: string | null;
+  texto_elemento: string | null;
+  pagina_url: string | null;
+}
+
+// Datos editables de un tutorial en borrador.
+export interface DatosBorradorTutorial {
+  titulo: string;
+  descripcion: string | null;
+  formato: FormatoTutorial;
+  categoria_id: number;
+}
+
+// Respuesta de la función RPC registrar_revision_tutorial.
+export interface RespuestaRegistroRevision {
+  tutorial: Tutorial;
+  revision: Revision;
+}
+
+

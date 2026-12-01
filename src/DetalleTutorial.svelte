@@ -1,140 +1,264 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { supabase } from './supabase';
+  import { traducirErrorUsuario } from './errores';
+  import { mostrarFormato, nombreEstado } from './estado';
+  import { listarPasosTutorial } from './pasos';
+  import { listarRevisionesTutorial } from './revisiones';
+  import { sesion } from './sesion.svelte';
+  import { obtenerTutorialPorId } from './tutoriales';
+  import { obtenerUrlSegura } from './validaciones';
   import type {
-    EstadoTutorial,
-    FormatoTutorial,
     PasoTutorial,
+    Revision,
     TutorialConCategoria,
   } from './tipos';
 
-  // Datos recibidos desde App.svelte
   let {
-    tutorial,
+    idTutorial,
+    tutorialInicial = null,
     onVolver,
   }: {
-    tutorial: TutorialConCategoria;
+    idTutorial: number;
+    tutorialInicial?: TutorialConCategoria | null;
     onVolver: () => void;
   } = $props();
 
+  let tutorial = $state<TutorialConCategoria | null>(null);
   let pasos = $state<PasoTutorial[]>([]);
+  let revisiones = $state<Revision[]>([]);
+
   let cargando = $state(true);
   let error = $state('');
 
-  function mostrarFormato(formato: FormatoTutorial): string {
-    if (formato === 'paso-a-paso') return 'Paso a paso';
-    if (formato === 'video') return 'Video';
-    return 'Interactivo';
+  let puedeVerRevisiones = $derived(
+    Boolean(
+      tutorial &&
+        sesion.perfil &&
+        (sesion.perfil.rol === 'Revisor' ||
+          (sesion.perfil.rol === 'Creador' &&
+            sesion.perfil.id === tutorial.autor_id))
+    )
+  );
+
+  let puedeEditar = $derived(
+    Boolean(
+      tutorial &&
+        sesion.perfil?.rol === 'Creador' &&
+        sesion.perfil.id === tutorial.autor_id &&
+        tutorial.estado === 'borrador'
+    )
+  );
+
+  let puedeRevisar = $derived(
+    Boolean(
+      tutorial &&
+        sesion.perfil?.rol === 'Revisor' &&
+        tutorial.estado === 'en_revision'
+    )
+  );
+
+  function formatearFecha(iso: string): string {
+    const f = new Date(iso);
+    if (Number.isNaN(f.getTime())) return iso;
+    return f.toLocaleString('es-EC', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   }
 
-  function mostrarEstado(estado: EstadoTutorial): string {
-    if (estado === 'borrador') return 'Borrador';
-    if (estado === 'en_revision') return 'En revisión';
-    return 'Publicado';
-  }
-
-  async function cargarPasos(): Promise<void> {
+  async function cargarDetalle(): Promise<void> {
     cargando = true;
     error = '';
 
     try {
-      const base = import.meta.env.VITE_SUPABASE_URL;
-      const clave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+      const encontrado =
+        tutorialInicial ?? (await obtenerTutorialPorId(idTutorial));
 
-      if (!base || !clave) {
-        throw new Error('Falta configurar Supabase.');
+      if (!encontrado) {
+        tutorial = null;
+        pasos = [];
+        revisiones = [];
+        return;
       }
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      tutorial = encontrado;
+      pasos = await listarPasosTutorial(encontrado.id);
 
-      const encabezados: Record<string, string> = {
-        apikey: clave,
-      };
-
-      if (session) {
-        encabezados.Authorization = `Bearer ${session.access_token}`;
+      if (
+        sesion.perfil &&
+        (sesion.perfil.rol === 'Revisor' ||
+          sesion.perfil.id === encontrado.autor_id)
+      ) {
+        revisiones = await listarRevisionesTutorial(encontrado.id);
+      } else {
+        revisiones = [];
       }
-
-      // Obtener únicamente los pasos del tutorial elegido en orden ascendente
-      const url =
-        `${base}/rest/v1/pasos_tutorial` +
-        `?tutorial_id=eq.${tutorial.id}` +
-        `&select=*&order=orden.asc`;
-
-      const respuesta = await fetch(url, {
-        method: 'GET',
-        headers: encabezados,
-      });
-
-      if (!respuesta.ok) {
-        throw new Error(
-          `Error al obtener los pasos: HTTP ${respuesta.status}`
-        );
-      }
-
-      pasos = (await respuesta.json()) as PasoTutorial[];
     } catch (err) {
-      error =
-        err instanceof Error
-          ? err.message
-          : 'No se pudieron cargar los pasos.';
+      error = traducirErrorUsuario(
+        err,
+        'No se pudo cargar el detalle del tutorial. Inténtelo nuevamente.'
+      );
     } finally {
       cargando = false;
     }
   }
 
   onMount(() => {
-    void cargarPasos();
+    void cargarDetalle();
   });
 </script>
 
 <section class="detalle-tutorial" aria-labelledby="titulo-detalle">
-  <h2 id="titulo-detalle">Detalle del tutorial</h2>
+  <div class="barra-acciones-vista">
+    <h2 id="titulo-detalle">Detalle del tutorial</h2>
 
-  <button type="button" onclick={onVolver}>
-    Cerrar detalle
-  </button>
+    <div class="acciones-celda">
+      <button type="button" class="boton-secundario" onclick={onVolver}>
+        Volver al listado
+      </button>
 
-  <h3>{tutorial.titulo}</h3>
+      {#if puedeEditar && tutorial}
+        <a class="enlace-boton" href={`#/tutoriales/${tutorial.id}/editar`}>
+          Editar borrador y pasos
+        </a>
+      {/if}
 
-  <p>
-    <strong>Descripción:</strong>
-    {tutorial.descripcion ?? 'Sin descripción'}
-  </p>
-
-  <p>
-    <strong>Categoría:</strong>
-    {tutorial.categorias?.nombre ?? 'Sin categoría'}
-  </p>
-
-  <p>
-    <strong>Formato:</strong>
-    {mostrarFormato(tutorial.formato)}
-  </p>
-
-  <p>
-    <strong>Estado:</strong>
-    {mostrarEstado(tutorial.estado)}
-  </p>
-
-  <h3>Pasos del tutorial</h3>
+      {#if puedeRevisar && tutorial}
+        <a class="enlace-boton" href={`#/revisiones/${tutorial.id}`}>
+          Ir a revisión del tutorial
+        </a>
+      {/if}
+    </div>
+  </div>
 
   {#if cargando}
-    <p role="status">Cargando pasos desde Supabase...</p>
+    <p role="status" class="bloque-estado">Cargando información y pasos del tutorial...</p>
+
   {:else if error}
-    <p role="alert" class="mensaje-error">{error}</p>
-    <button type="button" onclick={cargarPasos}>Reintentar</button>
-  {:else if pasos.length === 0}
-    <p>Este tutorial todavía no tiene pasos.</p>
+    <div role="alert" class="bloque-alerta">
+      <p class="mensaje-error">{error}</p>
+      <button type="button" onclick={() => void cargarDetalle()}>
+        Reintentar
+      </button>
+    </div>
+
+  {:else if !tutorial}
+    <div role="status" class="bloque-estado">
+      <p>
+        El tutorial solicitado no existe o su cuenta no tiene permiso para consultarlo.
+      </p>
+      <p>
+        Regrese a <a href="#/">Mis tutoriales</a> para elegir un tutorial disponible.
+      </p>
+    </div>
+
   {:else}
-    <ol>
-      {#each pasos as paso (paso.id)}
-        <li>
-          <p>{paso.instruccion}</p>
-        </li>
-      {/each}
-    </ol>
+    <article class="tarjeta-resumen" aria-labelledby="nombre-tutorial-detalle">
+      <h3 id="nombre-tutorial-detalle">{tutorial.titulo}</h3>
+
+      <dl class="lista-metadatos">
+        <div>
+          <dt>Categoría</dt>
+          <dd>{tutorial.categorias?.nombre ?? 'Sin categoría'}</dd>
+        </div>
+        <div>
+          <dt>Formato</dt>
+          <dd>{mostrarFormato(tutorial.formato)}</dd>
+        </div>
+        <div>
+          <dt>Estado</dt>
+          <dd>
+            <span class="etiqueta-estado estado-{tutorial.estado}">
+              {nombreEstado(tutorial.estado)}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt>Descripción</dt>
+          <dd>{tutorial.descripcion ?? 'Sin descripción registrada.'}</dd>
+        </div>
+      </dl>
+    </article>
+
+    <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-detalle">
+      <h3 id="subtitulo-pasos-detalle">Pasos del tutorial ({pasos.length})</h3>
+
+      {#if pasos.length === 0}
+        <div class="bloque-estado">
+          <p>Este tutorial todavía no tiene pasos registrados.</p>
+          {#if puedeEditar}
+            <p>
+              Abra el <a href={`#/tutoriales/${tutorial.id}/editar`}>Editor de tutorial</a> para agregar el primer paso antes de enviarlo a revisión.
+            </p>
+          {/if}
+        </div>
+      {:else}
+        <ol class="lista-pasos">
+          {#each pasos as paso, idx (paso.id)}
+            {@const urlCapturaSegura = obtenerUrlSegura(paso.captura_url)}
+            <li class="item-paso">
+              <p class="paso-encabezado">
+                <strong>Paso {idx + 1}:</strong> {paso.instruccion}
+              </p>
+
+              <ul class="paso-metadatos">
+                <li>
+                  <strong>Referencia visual:</strong>
+                  {#if urlCapturaSegura}
+                    <a href={urlCapturaSegura} target="_blank" rel="noopener noreferrer">
+                      Abrir imagen del paso {idx + 1}
+                    </a>
+                  {:else}
+                    <span class="texto-secundario">Ruta de referencia no válida</span>
+                  {/if}
+                  <span class="texto-secundario">
+                    (punto focal X: {Number(paso.posicion_x).toFixed(2)}, Y: {Number(paso.posicion_y).toFixed(2)})
+                  </span>
+                </li>
+
+                {#if paso.elemento_html || paso.texto_elemento}
+                  <li>
+                    <strong>Elemento indicado:</strong>
+                    {#if paso.elemento_html}<code>{paso.elemento_html}</code>{/if}
+                    {#if paso.texto_elemento} «{paso.texto_elemento}»{/if}
+                  </li>
+                {/if}
+
+                {#if paso.pagina_url}
+                  <li>
+                    <strong>Página objetivo:</strong>
+                    <span class="url-ajustable">{paso.pagina_url}</span>
+                  </li>
+                {/if}
+              </ul>
+            </li>
+          {/each}
+        </ol>
+      {/if}
+    </section>
+
+    {#if puedeVerRevisiones && revisiones.length > 0}
+      <section class="bloque-seccion" aria-labelledby="subtitulo-historial-rev">
+        <h3 id="subtitulo-historial-rev">Historial de revisiones ({revisiones.length})</h3>
+
+        <ul class="lista-revisiones">
+          {#each revisiones as rev (rev.id)}
+            <li class="item-revision">
+              <p>
+                <strong>Dictamen:</strong> {rev.resultado}
+                <span class="texto-secundario"> · {formatearFecha(rev.fecha_revision)}</span>
+              </p>
+              <p>
+                <strong>Observaciones:</strong>
+                {rev.observaciones ?? 'Sin observaciones adicionales.'}
+              </p>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   {/if}
 </section>

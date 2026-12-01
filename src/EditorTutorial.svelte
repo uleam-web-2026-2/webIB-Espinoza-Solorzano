@@ -1,0 +1,867 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { traducirErrorUsuario, traducirRespuestaHttp } from './errores';
+  import { mostrarFormato, nombreEstado } from './estado';
+  import {
+    actualizarPasoTutorial,
+    crearPasoTutorial,
+    eliminarPasoTutorial,
+    intercambiarOrdenPasos,
+    listarPasosTutorial,
+    validarDatosPaso,
+    type ErroresValidacionPaso,
+  } from './pasos';
+  import { listarRevisionesTutorial } from './revisiones';
+  import { sesion } from './sesion.svelte';
+  import {
+    actualizarBorradorTutorial,
+    cambiarEstadoTutorial,
+    listarCategorias,
+    obtenerTutorialPorId,
+  } from './tutoriales';
+  import type {
+    Categoria,
+    FormatoTutorial,
+    PasoTutorial,
+    Revision,
+    TutorialConCategoria,
+  } from './tipos';
+
+  let {
+    idTutorial,
+    tutorialInicial = null,
+    onTutorialActualizado,
+  }: {
+    idTutorial: number;
+    tutorialInicial?: TutorialConCategoria | null;
+    onTutorialActualizado?: () => void;
+  } = $props();
+
+  let tutorial = $state<TutorialConCategoria | null>(null);
+  let categorias = $state<Categoria[]>([]);
+  let pasos = $state<PasoTutorial[]>([]);
+  let revisiones = $state<Revision[]>([]);
+
+  let cargando = $state(true);
+  let errorCarga = $state('');
+
+  // Estado del formulario de datos generales del borrador
+  let titulo = $state('');
+  let categoriaId = $state('');
+  let formato = $state<FormatoTutorial>('paso-a-paso');
+  let descripcion = $state('');
+  let intentoGuardarDatos = $state(false);
+  let guardandoDatos = $state(false);
+  let mensajeDatos = $state('');
+  let errorDatos = $state('');
+
+  let inputTituloBorrador = $state<HTMLInputElement | null>(null);
+  let selectCategoriaBorrador = $state<HTMLSelectElement | null>(null);
+
+  let errorTituloBorrador = $derived(
+    intentoGuardarDatos && titulo.trim() === ''
+  );
+  let errorCategoriaBorrador = $derived(
+    intentoGuardarDatos && categoriaId === ''
+  );
+
+  // Estado del formulario de creación / edición de paso
+  let pasoEditandoId = $state<number | null>(null);
+  let instruccion = $state('');
+  let capturaUrl = $state('/icono-512.png');
+  let posicionX = $state('0.5');
+  let posicionY = $state('0.5');
+  let elementoHtml = $state('');
+  let textoElemento = $state('');
+  let paginaUrl = $state('');
+
+  let intentoGuardarPaso = $state(false);
+  let erroresPaso = $state<ErroresValidacionPaso>({});
+  let procesandoPaso = $state(false);
+  let mensajePaso = $state('');
+  let errorPaso = $state('');
+
+  let textareaInstruccion = $state<HTMLTextAreaElement | null>(null);
+  let inputCapturaUrl = $state<HTMLInputElement | null>(null);
+  let inputPosX = $state<HTMLInputElement | null>(null);
+  let inputPosY = $state<HTMLInputElement | null>(null);
+  let inputPaginaUrl = $state<HTMLInputElement | null>(null);
+
+  // Envío a revisión desde el editor
+  let enviandoRevision = $state(false);
+  let mensajeEnvio = $state('');
+  let errorEnvio = $state('');
+
+  let esAutorCreador = $derived(
+    Boolean(
+      tutorial &&
+        sesion.perfil?.rol === 'Creador' &&
+        sesion.perfil.id === tutorial.autor_id
+    )
+  );
+
+  let puedeEditar = $derived(
+    Boolean(esAutorCreador && tutorial?.estado === 'borrador')
+  );
+
+  function sincronizarFormularioTutorial(item: TutorialConCategoria): void {
+    titulo = item.titulo;
+    categoriaId = String(item.categoria_id);
+    formato = item.formato;
+    descripcion = item.descripcion ?? '';
+  }
+
+  async function cargarEditor(): Promise<void> {
+    cargando = true;
+    errorCarga = '';
+
+    try {
+      const [tut, listaCats] = await Promise.all([
+        obtenerTutorialPorId(idTutorial).catch((err) => {
+          if (tutorialInicial) return tutorialInicial;
+          throw err;
+        }),
+        listarCategorias(),
+      ]);
+
+      categorias = listaCats;
+
+      if (!tut) {
+        tutorial = null;
+        pasos = [];
+        revisiones = [];
+        return;
+      }
+
+      tutorial = tut;
+      sincronizarFormularioTutorial(tut);
+
+      const [listaPasos, listaRev] = await Promise.all([
+        listarPasosTutorial(tut.id),
+        listarRevisionesTutorial(tut.id),
+      ]);
+
+      pasos = listaPasos;
+      revisiones = listaRev;
+    } catch (err) {
+      errorCarga = traducirErrorUsuario(
+        err,
+        'No se pudo cargar el editor del tutorial. Inténtelo nuevamente.'
+      );
+    } finally {
+      cargando = false;
+    }
+  }
+
+  onMount(() => {
+    void cargarEditor();
+  });
+
+  async function guardarDatosGenerales(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (!tutorial || !puedeEditar) return;
+
+    intentoGuardarDatos = true;
+    mensajeDatos = '';
+    errorDatos = '';
+
+    if (titulo.trim() === '') {
+      inputTituloBorrador?.focus();
+      return;
+    }
+
+    if (categoriaId === '') {
+      selectCategoriaBorrador?.focus();
+      return;
+    }
+
+    guardandoDatos = true;
+
+    try {
+      const actualizado = await actualizarBorradorTutorial(tutorial.id, {
+        titulo: titulo.trim(),
+        descripcion: descripcion.trim() || null,
+        formato,
+        categoria_id: Number(categoriaId),
+      });
+
+      tutorial = actualizado;
+      sincronizarFormularioTutorial(actualizado);
+      intentoGuardarDatos = false;
+      mensajeDatos = 'Datos generales del borrador actualizados correctamente.';
+      onTutorialActualizado?.();
+    } catch (err) {
+      errorDatos = traducirErrorUsuario(
+        err,
+        'No se pudieron guardar los datos generales del borrador.'
+      );
+    } finally {
+      guardandoDatos = false;
+    }
+  }
+
+  function actualizarValidacionPasoEnVivo(): void {
+    if (!intentoGuardarPaso) return;
+    erroresPaso = validarDatosPaso({
+      instruccion,
+      captura_url: capturaUrl,
+      posicion_x: posicionX,
+      posicion_y: posicionY,
+      pagina_url: paginaUrl,
+    });
+  }
+
+  function enfocarPrimerErrorPaso(err: ErroresValidacionPaso): void {
+    if (err.instruccion) {
+      textareaInstruccion?.focus();
+    } else if (err.captura_url) {
+      inputCapturaUrl?.focus();
+    } else if (err.posicion_x) {
+      inputPosX?.focus();
+    } else if (err.posicion_y) {
+      inputPosY?.focus();
+    } else if (err.pagina_url) {
+      inputPaginaUrl?.focus();
+    }
+  }
+
+  function iniciarEdicionPaso(paso: PasoTutorial): void {
+    pasoEditandoId = paso.id;
+    instruccion = paso.instruccion;
+    capturaUrl = paso.captura_url;
+    posicionX = String(paso.posicion_x);
+    posicionY = String(paso.posicion_y);
+    elementoHtml = paso.elemento_html ?? '';
+    textoElemento = paso.texto_elemento ?? '';
+    paginaUrl = paso.pagina_url ?? '';
+    intentoGuardarPaso = false;
+    erroresPaso = {};
+    mensajePaso = '';
+    errorPaso = '';
+    setTimeout(() => textareaInstruccion?.focus(), 0);
+  }
+
+  function limpiarFormularioPaso(): void {
+    pasoEditandoId = null;
+    instruccion = '';
+    capturaUrl = '/icono-512.png';
+    posicionX = '0.5';
+    posicionY = '0.5';
+    elementoHtml = '';
+    textoElemento = '';
+    paginaUrl = '';
+    intentoGuardarPaso = false;
+    erroresPaso = {};
+  }
+
+  async function guardarPaso(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (!tutorial || !puedeEditar) return;
+
+    intentoGuardarPaso = true;
+    mensajePaso = '';
+    errorPaso = '';
+
+    const validacion = validarDatosPaso({
+      instruccion,
+      captura_url: capturaUrl,
+      posicion_x: posicionX,
+      posicion_y: posicionY,
+      pagina_url: paginaUrl,
+    });
+
+    erroresPaso = validacion;
+
+    if (Object.keys(validacion).length > 0) {
+      enfocarPrimerErrorPaso(validacion);
+      return;
+    }
+
+    procesandoPaso = true;
+
+    try {
+      if (pasoEditandoId !== null) {
+        const modificado = await actualizarPasoTutorial(pasoEditandoId, {
+          instruccion,
+          captura_url: capturaUrl,
+          posicion_x: Number(posicionX),
+          posicion_y: Number(posicionY),
+          elemento_html: elementoHtml.trim() || null,
+          texto_elemento: textoElemento.trim() || null,
+          pagina_url: paginaUrl.trim() || null,
+        });
+
+        pasos = pasos.map((item) =>
+          item.id === modificado.id ? modificado : item
+        );
+        mensajePaso = `El paso ${modificado.orden} se actualizó correctamente.`;
+      } else {
+        const siguienteOrden =
+          pasos.reduce((max, item) => Math.max(max, item.orden), 0) + 1;
+
+        const nuevo = await crearPasoTutorial(tutorial.id, {
+          orden: siguienteOrden,
+          instruccion,
+          captura_url: capturaUrl,
+          posicion_x: Number(posicionX),
+          posicion_y: Number(posicionY),
+          elemento_html: elementoHtml.trim() || null,
+          texto_elemento: textoElemento.trim() || null,
+          pagina_url: paginaUrl.trim() || null,
+        });
+
+        pasos = [...pasos, nuevo].sort((a, b) => a.orden - b.orden);
+        mensajePaso = `Se agregó el paso ${nuevo.orden} al tutorial.`;
+      }
+
+      limpiarFormularioPaso();
+    } catch (err) {
+      errorPaso = traducirErrorUsuario(
+        err,
+        'No se pudo guardar el paso del tutorial.'
+      );
+    } finally {
+      procesandoPaso = false;
+    }
+  }
+
+  async function borrarPaso(paso: PasoTutorial): Promise<void> {
+    if (!puedeEditar || procesandoPaso) return;
+
+    procesandoPaso = true;
+    mensajePaso = '';
+    errorPaso = '';
+
+    try {
+      await eliminarPasoTutorial(paso.id);
+      pasos = pasos.filter((item) => item.id !== paso.id);
+      if (pasoEditandoId === paso.id) {
+        limpiarFormularioPaso();
+      }
+      mensajePaso = `El paso ${paso.orden} fue eliminado del borrador.`;
+    } catch (err) {
+      errorPaso = traducirErrorUsuario(
+        err,
+        'No se pudo eliminar el paso seleccionado.'
+      );
+    } finally {
+      procesandoPaso = false;
+    }
+  }
+
+  async function moverPaso(indice: number, desplazamiento: -1 | 1): Promise<void> {
+    if (!tutorial || !puedeEditar || procesandoPaso) return;
+
+    const destino = indice + desplazamiento;
+    if (destino < 0 || destino >= pasos.length) return;
+
+    const actual = pasos[indice];
+    const vecino = pasos[destino];
+
+    procesandoPaso = true;
+    mensajePaso = '';
+    errorPaso = '';
+
+    try {
+      await intercambiarOrdenPasos(actual.id, vecino.id);
+      pasos = await listarPasosTutorial(tutorial.id);
+      mensajePaso = 'Se actualizó el orden de los pasos.';
+    } catch (err) {
+      errorPaso = traducirErrorUsuario(
+        err,
+        'No se pudo cambiar el orden de los pasos.'
+      );
+    } finally {
+      procesandoPaso = false;
+    }
+  }
+
+  async function enviarARevision(): Promise<void> {
+    if (!tutorial || !puedeEditar || enviandoRevision) return;
+
+    mensajeEnvio = '';
+    errorEnvio = '';
+
+    if (pasos.length === 0) {
+      errorEnvio =
+        'Agregue al menos un paso en este editor antes de enviar el tutorial a revisión.';
+      textareaInstruccion?.focus();
+      return;
+    }
+
+    enviandoRevision = true;
+
+    try {
+      const resultado = await cambiarEstadoTutorial(
+        tutorial.id,
+        'borrador',
+        'en_revision'
+      );
+
+      if (resultado.codigo !== 200) {
+        throw new Error(
+          traducirRespuestaHttp(
+            resultado.codigo,
+            resultado.detalleError,
+            'enviar el tutorial a revisión'
+          )
+        );
+      }
+
+      if (resultado.filas.length !== 1) {
+        throw new Error(
+          'No se pudo enviar el tutorial a revisión. Verifique sus permisos y recargue la vista.'
+        );
+      }
+
+      tutorial = {
+        ...tutorial,
+        estado: resultado.filas[0].estado,
+      };
+      mensajeEnvio = `El tutorial «${tutorial.titulo}» fue enviado a revisión correctamente.`;
+      onTutorialActualizado?.();
+    } catch (err) {
+      errorEnvio = traducirErrorUsuario(
+        err,
+        'No se pudo enviar el tutorial a revisión.'
+      );
+    } finally {
+      enviandoRevision = false;
+    }
+  }
+</script>
+
+<section class="editor-tutorial" aria-labelledby="titulo-editor">
+  <div class="barra-acciones-vista">
+    <h2 id="titulo-editor">Editor de tutorial</h2>
+    <div class="acciones-celda">
+      <a class="enlace-boton boton-secundario" href="#/">Volver a Mis tutoriales</a>
+      {#if tutorial}
+        <a class="enlace-boton boton-secundario" href={`#/tutoriales/${tutorial.id}`}>
+          Ver vista de detalle
+        </a>
+      {/if}
+    </div>
+  </div>
+
+  {#if sesion.cargando || cargando}
+    <p role="status" class="bloque-estado">
+      Comprobando permisos y cargando el borrador del tutorial...
+    </p>
+
+  {:else if errorCarga}
+    <div role="alert" class="bloque-alerta">
+      <p class="mensaje-error">{errorCarga}</p>
+      <button type="button" onclick={() => void cargarEditor()}>
+        Reintentar carga
+      </button>
+    </div>
+
+  {:else if !sesion.actual}
+    <div role="status" class="bloque-estado">
+      <p>Necesita iniciar sesión como Creador para editar sus borradores.</p>
+      <p><a href="#/acceso">Ir a Acceso para iniciar sesión</a>.</p>
+    </div>
+
+  {:else if sesion.perfil?.rol !== 'Creador'}
+    <div role="alert" class="bloque-alerta">
+      <p class="mensaje-error">
+        Acceso denegado: el Editor de tutorial es exclusivo para cuentas con rol Creador.
+      </p>
+      <p>Si desea evaluar entregas pendientes, diríjase a la <a href="#/revisiones">Bandeja de revisión</a>.</p>
+    </div>
+
+  {:else if !tutorial}
+    <div role="status" class="bloque-estado">
+      <p>El tutorial solicitado no existe o no pertenece a su cuenta.</p>
+      <p>Regrese a <a href="#/">Mis tutoriales</a> o cree uno nuevo en <a href="#/nuevo">Nuevo tutorial</a>.</p>
+    </div>
+
+  {:else if !esAutorCreador}
+    <div role="alert" class="bloque-alerta">
+      <p class="mensaje-error">
+        No tiene permiso para editar «{tutorial.titulo}» porque pertenece a otro autor.
+      </p>
+      <p>Puede consultarlo en <a href={`#/tutoriales/${tutorial.id}`}>Detalle del tutorial</a>.</p>
+    </div>
+
+  {:else if tutorial.estado !== 'borrador'}
+    <div role="status" class="bloque-estado">
+      {#if mensajeEnvio}
+        <p class="mensaje-exito">{mensajeEnvio}</p>
+      {/if}
+      <p>
+        El tutorial <strong>«{tutorial.titulo}»</strong> se encuentra en estado
+        <strong>{nombreEstado(tutorial.estado)}</strong> y su edición está bloqueada.
+      </p>
+      <p>
+        Solo se pueden modificar tutoriales propios en estado <strong>Borrador</strong>. Puede revisarlo en <a href={`#/tutoriales/${tutorial.id}`}>Detalle del tutorial</a>.
+      </p>
+    </div>
+
+  {:else}
+    {#if revisiones.length > 0 && revisiones[0].resultado === 'Devuelto'}
+      <div class="mensaje-aviso" role="status">
+        <p>
+          <strong>Últimas observaciones de revisión (Devuelto):</strong>
+          {revisiones[0].observaciones ?? 'Revise los pasos antes de volver a enviar.'}
+        </p>
+      </div>
+    {/if}
+
+    <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-datos-borrador">
+      <h3 id="subtitulo-datos-borrador">
+        1. Datos generales de «{tutorial.titulo}» ({mostrarFormato(tutorial.formato)} · {nombreEstado(tutorial.estado)})
+      </h3>
+
+      <form
+        onsubmit={guardarDatosGenerales}
+        novalidate
+        aria-labelledby="subtitulo-datos-borrador"
+      >
+        <div class="grupo-campo">
+          <label for="editor-titulo">Título del tutorial (obligatorio)</label>
+          <input
+            bind:this={inputTituloBorrador}
+            id="editor-titulo"
+            name="titulo"
+            type="text"
+            bind:value={titulo}
+            required
+            aria-invalid={errorTituloBorrador ? 'true' : undefined}
+            aria-describedby={errorTituloBorrador ? 'editor-titulo-error' : undefined}
+          />
+          {#if errorTituloBorrador}
+            <p id="editor-titulo-error" class="mensaje-error" role="alert">
+              El título del borrador no puede quedar vacío.
+            </p>
+          {/if}
+        </div>
+
+        <div class="grupo-campo">
+          <label for="editor-categoria">Categoría (obligatorio)</label>
+          <select
+            bind:this={selectCategoriaBorrador}
+            id="editor-categoria"
+            name="categoria"
+            bind:value={categoriaId}
+            required
+            aria-invalid={errorCategoriaBorrador ? 'true' : undefined}
+            aria-describedby={errorCategoriaBorrador ? 'editor-categoria-error' : undefined}
+          >
+            <option value="">Seleccione una categoría</option>
+            {#each categorias as cat (cat.id)}
+              <option value={String(cat.id)}>{cat.nombre}</option>
+            {/each}
+          </select>
+          {#if errorCategoriaBorrador}
+            <p id="editor-categoria-error" class="mensaje-error" role="alert">
+              Seleccione una categoría válida.
+            </p>
+          {/if}
+        </div>
+
+        <div class="grupo-campo">
+          <label for="editor-formato">Formato (obligatorio)</label>
+          <select id="editor-formato" name="formato" bind:value={formato} required>
+            <option value="paso-a-paso">Paso a paso</option>
+            <option value="video">Video</option>
+            <option value="interactivo">Interactivo</option>
+          </select>
+        </div>
+
+        <div class="grupo-campo">
+          <label for="editor-descripcion">Descripción o resumen (opcional)</label>
+          <textarea
+            id="editor-descripcion"
+            name="descripcion"
+            rows="3"
+            bind:value={descripcion}
+          ></textarea>
+        </div>
+
+        <button type="submit" disabled={guardandoDatos}>
+          {guardandoDatos ? 'Guardando datos...' : 'Guardar datos del borrador'}
+        </button>
+
+        {#if mensajeDatos}
+          <p role="status" class="mensaje-exito">{mensajeDatos}</p>
+        {/if}
+
+        {#if errorDatos}
+          <p role="alert" class="mensaje-error">{errorDatos}</p>
+        {/if}
+      </form>
+    </section>
+
+    <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-editor">
+      <h3 id="subtitulo-pasos-editor">2. Pasos del borrador ({pasos.length})</h3>
+
+      {#if mensajePaso}
+        <p role="status" class="mensaje-exito">{mensajePaso}</p>
+      {/if}
+
+      {#if errorPaso}
+        <p role="alert" class="mensaje-error">{errorPaso}</p>
+      {/if}
+
+      {#if pasos.length === 0}
+        <p class="bloque-estado">
+          Este borrador todavía no tiene pasos. Use el formulario de abajo para registrar al menos un paso antes de enviarlo a revisión.
+        </p>
+      {:else}
+        <ol class="lista-pasos">
+          {#each pasos as paso, idx (paso.id)}
+            <li class="item-paso">
+              <p class="paso-encabezado">
+                <strong>Paso {idx + 1}:</strong> {paso.instruccion}
+              </p>
+              <p class="texto-secundario url-ajustable">
+                Imagen: {paso.captura_url} · Posición ({Number(paso.posicion_x).toFixed(2)}, {Number(paso.posicion_y).toFixed(2)})
+                {#if paso.elemento_html} · Elemento: <code>{paso.elemento_html}</code>{/if}
+                {#if paso.texto_elemento} («{paso.texto_elemento}»){/if}
+              </p>
+
+              <div class="acciones-celda">
+                <button
+                  type="button"
+                  class="boton-secundario"
+                  disabled={procesandoPaso || idx === 0}
+                  aria-label={`Subir paso ${idx + 1}`}
+                  onclick={() => void moverPaso(idx, -1)}
+                >
+                  Subir paso {idx + 1}
+                </button>
+
+                <button
+                  type="button"
+                  class="boton-secundario"
+                  disabled={procesandoPaso || idx === pasos.length - 1}
+                  aria-label={`Bajar paso ${idx + 1}`}
+                  onclick={() => void moverPaso(idx, 1)}
+                >
+                  Bajar paso {idx + 1}
+                </button>
+
+                <button
+                  type="button"
+                  class="boton-secundario"
+                  disabled={procesandoPaso}
+                  aria-label={`Editar paso ${idx + 1}`}
+                  onclick={() => iniciarEdicionPaso(paso)}
+                >
+                  Editar paso {idx + 1}
+                </button>
+
+                <button
+                  type="button"
+                  class="boton-peligro"
+                  disabled={procesandoPaso}
+                  aria-label={`Eliminar paso ${idx + 1}`}
+                  onclick={() => void borrarPaso(paso)}
+                >
+                  Eliminar paso {idx + 1}
+                </button>
+              </div>
+            </li>
+          {/each}
+        </ol>
+      {/if}
+    </section>
+
+    <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-form-paso">
+      <h3 id="subtitulo-form-paso">
+        {pasoEditandoId !== null
+          ? 'Editar paso seleccionado'
+          : 'Agregar nuevo paso al borrador'}
+      </h3>
+
+      <form
+        onsubmit={guardarPaso}
+        oninput={actualizarValidacionPasoEnVivo}
+        novalidate
+        aria-labelledby="subtitulo-form-paso"
+      >
+        <div class="grupo-campo">
+          <label for="paso-instruccion">Instrucción del paso (obligatorio)</label>
+          <textarea
+            bind:this={textareaInstruccion}
+            id="paso-instruccion"
+            name="instruccion"
+            rows="3"
+            bind:value={instruccion}
+            required
+            aria-invalid={erroresPaso.instruccion ? 'true' : undefined}
+            aria-describedby={erroresPaso.instruccion ? 'paso-instruccion-error' : undefined}
+          ></textarea>
+          {#if erroresPaso.instruccion}
+            <p id="paso-instruccion-error" class="mensaje-error" role="alert">
+              {erroresPaso.instruccion}
+            </p>
+          {/if}
+        </div>
+
+        <div class="grupo-campo">
+          <label for="paso-captura">Ruta o URL de la captura (obligatorio)</label>
+          <span id="paso-captura-ayuda" class="ayuda-campo">
+            Ejemplo local: <code>/icono-512.png</code> o una dirección <code>https://...</code>
+          </span>
+          <input
+            bind:this={inputCapturaUrl}
+            id="paso-captura"
+            name="captura_url"
+            type="text"
+            bind:value={capturaUrl}
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            aria-invalid={erroresPaso.captura_url ? 'true' : undefined}
+            aria-describedby={erroresPaso.captura_url
+              ? 'paso-captura-ayuda paso-captura-error'
+              : 'paso-captura-ayuda'}
+          />
+          {#if erroresPaso.captura_url}
+            <p id="paso-captura-error" class="mensaje-error" role="alert">
+              {erroresPaso.captura_url}
+            </p>
+          {/if}
+        </div>
+
+        <div class="fila-dos-columnas">
+          <div class="grupo-campo">
+            <label for="paso-pos-x">Posición horizontal X entre 0 y 1 (obligatorio)</label>
+            <input
+              bind:this={inputPosX}
+              id="paso-pos-x"
+              name="posicion_x"
+              type="number"
+              min="0"
+              max="1"
+              step="0.01"
+              bind:value={posicionX}
+              required
+              aria-invalid={erroresPaso.posicion_x ? 'true' : undefined}
+              aria-describedby={erroresPaso.posicion_x ? 'paso-posx-error' : undefined}
+            />
+            {#if erroresPaso.posicion_x}
+              <p id="paso-posx-error" class="mensaje-error" role="alert">
+                {erroresPaso.posicion_x}
+              </p>
+            {/if}
+          </div>
+
+          <div class="grupo-campo">
+            <label for="paso-pos-y">Posición vertical Y entre 0 y 1 (obligatorio)</label>
+            <input
+              bind:this={inputPosY}
+              id="paso-pos-y"
+              name="posicion_y"
+              type="number"
+              min="0"
+              max="1"
+              step="0.01"
+              bind:value={posicionY}
+              required
+              aria-invalid={erroresPaso.posicion_y ? 'true' : undefined}
+              aria-describedby={erroresPaso.posicion_y ? 'paso-posy-error' : undefined}
+            />
+            {#if erroresPaso.posicion_y}
+              <p id="paso-posy-error" class="mensaje-error" role="alert">
+                {erroresPaso.posicion_y}
+              </p>
+            {/if}
+          </div>
+        </div>
+
+        <div class="fila-dos-columnas">
+          <div class="grupo-campo">
+            <label for="paso-elemento">Etiqueta HTML señalada (opcional)</label>
+            <input
+              id="paso-elemento"
+              name="elemento_html"
+              type="text"
+              bind:value={elementoHtml}
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+            />
+          </div>
+
+          <div class="grupo-campo">
+            <label for="paso-texto-elem">Texto visible del botón o control (opcional)</label>
+            <input
+              id="paso-texto-elem"
+              name="texto_elemento"
+              type="text"
+              bind:value={textoElemento}
+            />
+          </div>
+        </div>
+
+        <div class="grupo-campo">
+          <label for="paso-pagina">Dirección de la página del paso (opcional)</label>
+          <input
+            bind:this={inputPaginaUrl}
+            id="paso-pagina"
+            name="pagina_url"
+            type="text"
+            bind:value={paginaUrl}
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            aria-invalid={erroresPaso.pagina_url ? 'true' : undefined}
+            aria-describedby={erroresPaso.pagina_url ? 'paso-pagina-error' : undefined}
+          />
+          {#if erroresPaso.pagina_url}
+            <p id="paso-pagina-error" class="mensaje-error" role="alert">
+              {erroresPaso.pagina_url}
+            </p>
+          {/if}
+        </div>
+
+        <div class="acciones-celda">
+          <button type="submit" disabled={procesandoPaso}>
+            {procesandoPaso
+              ? 'Guardando paso...'
+              : pasoEditandoId !== null
+                ? 'Guardar cambios del paso'
+                : 'Agregar paso al borrador'}
+          </button>
+
+          {#if pasoEditandoId !== null}
+            <button
+              type="button"
+              class="boton-secundario"
+              disabled={procesandoPaso}
+              onclick={limpiarFormularioPaso}
+            >
+              Cancelar edición de paso
+            </button>
+          {/if}
+        </div>
+      </form>
+    </section>
+
+    <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-enviar-revision">
+      <h3 id="subtitulo-enviar-revision">3. Enviar tutorial a revisión docente</h3>
+      <p class="texto-secundario">
+        Cuando el borrador tenga título, categoría y al menos un paso completo, puede enviarlo a la Bandeja de revisión. Al enviarlo, la edición quedará bloqueada hasta recibir el dictamen de un Revisor.
+      </p>
+
+      <button
+        type="button"
+        disabled={enviandoRevision}
+        onclick={() => void enviarARevision()}
+      >
+        {enviandoRevision
+          ? 'Enviando a revisión...'
+          : 'Enviar tutorial a revisión'}
+      </button>
+
+      {#if errorEnvio}
+        <p role="alert" class="mensaje-error">{errorEnvio}</p>
+      {/if}
+    </section>
+  {/if}
+</section>

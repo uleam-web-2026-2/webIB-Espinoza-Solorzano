@@ -1,24 +1,29 @@
-
 <script lang="ts">
   import { onMount } from "svelte";
 
   import Autenticacion from "./Autenticacion.svelte";
+  import BandejaRevision from "./BandejaRevision.svelte";
   import DetalleTutorial from "./DetalleTutorial.svelte";
+  import EditorTutorial from "./EditorTutorial.svelte";
   import Formulario from "./Formulario.svelte";
   import Listado from "./Listado.svelte";
+  import RevisionTutorial from "./RevisionTutorial.svelte";
 
+  import { traducirErrorUsuario, traducirRespuestaHttp } from "./errores";
   import { supabase } from "./supabase";
-  import { sesion } from "./sesion.svelte";
+  import {
+    CLAVE_USUARIO_CACHE,
+    limpiarCacheDatos,
+    sesion,
+  } from "./sesion.svelte";
   import type { PerfilActual } from "./sesion.svelte";
 
-  // Taller 10: máquina de estados.
   import {
     ESTADOS_TUTORIAL,
     nombreEstado,
     puedeCambiar,
   } from "./estado";
 
-  // Taller 10: petición PATCH a Supabase.
   import { cambiarEstadoTutorial } from "./tutoriales";
   import { leerFiltro, guardarFiltro } from "./filtro";
   import type { FiltroTutorial } from "./filtro";
@@ -28,41 +33,76 @@
     TutorialConCategoria,
   } from "./tipos";
 
-  // Datos de conexión con Supabase.
   const URL_BASE = import.meta.env.VITE_SUPABASE_URL;
   const CLAVE_PUBLICA =
     import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
-
-  // 1. ESTADO DE LA APLICACIÓN
-
-
+  // 1. ESTADO DE LA APLICACIÓN Y ENRUTADOR POR HASH
   let tutoriales = $state<TutorialConCategoria[]>([]);
-
-  // Fase 3: filtro persistente de tutoriales.
   let filtro = $state<FiltroTutorial>("todos");
 
-  // La URL determina qué pantalla se muestra.
   let ruta = $state(window.location.hash || "#/");
+  let encabezadoPrincipal = $state<HTMLHeadingElement | null>(null);
+  let navegacionInicial = true;
 
   let coincidenciaDetalle = $derived(
     /^#\/tutoriales\/(\d+)$/.exec(ruta)
   );
 
-  let idTutorial = $derived(
-    coincidenciaDetalle
-      ? Number(coincidenciaDetalle[1])
-      : null
+  let coincidenciaEditor = $derived(
+    /^#\/tutoriales\/(\d+)\/editar$/.exec(ruta)
+  );
+
+  let coincidenciaRevision = $derived(
+    /^#\/revisiones\/(\d+)$/.exec(ruta)
+  );
+
+  let idTutorialDetalle = $derived(
+    coincidenciaDetalle ? Number(coincidenciaDetalle[1]) : null
+  );
+
+  let idTutorialEditor = $derived(
+    coincidenciaEditor ? Number(coincidenciaEditor[1]) : null
+  );
+
+  let idTutorialRevision = $derived(
+    coincidenciaRevision ? Number(coincidenciaRevision[1]) : null
   );
 
   let tutorialSeleccionado = $derived(
-    tutoriales.find(
-      (tutorial) => tutorial.id === idTutorial
-    ) ?? null
+    idTutorialDetalle !== null
+      ? (tutoriales.find((t) => t.id === idTutorialDetalle) ?? null)
+      : null
   );
 
-  // Identifica al usuario para evitar recargas
-  // innecesarias al cambiar de pestaña.
+  let tutorialParaEditar = $derived(
+    idTutorialEditor !== null
+      ? (tutoriales.find((t) => t.id === idTutorialEditor) ?? null)
+      : null
+  );
+
+  let tutorialParaRevisar = $derived(
+    idTutorialRevision !== null
+      ? (tutoriales.find((t) => t.id === idTutorialRevision) ?? null)
+      : null
+  );
+
+  // Actualizar el título del documento en cada transición SPA (WCAG 2.4.2).
+  let tituloVista = $derived.by(() => {
+    if (ruta === "#/" || ruta === "") return "Mis tutoriales | TutorHub";
+    if (ruta === "#/nuevo") return "Nuevo tutorial | TutorHub";
+    if (ruta === "#/acceso") return "Acceso | TutorHub";
+    if (ruta === "#/revisiones") return "Bandeja de revisión | TutorHub";
+    if (idTutorialDetalle !== null) return "Detalle del tutorial | TutorHub";
+    if (idTutorialEditor !== null) return "Editor de tutorial | TutorHub";
+    if (idTutorialRevision !== null) return "Revisión del tutorial | TutorHub";
+    return "Página no encontrada | TutorHub";
+  });
+
+  $effect(() => {
+    document.title = tituloVista;
+  });
+
   let usuarioActivoId = $state<string | null>(null);
   let sesionInicializada = false;
 
@@ -87,39 +127,11 @@
     });
   }
 
-  // Estado para las modificaciones de tutoriales.
   let cambiandoId = $state<number | null>(null);
   let mensajeCambio = $state("");
   let errorCambio = $state("");
 
-
-  // 2. CARGAR TUTORIALES DESDE SUPABASE
-
-
-  // Eliminar copias cacheadas de Supabase al cerrar o vencer la sesión
-  // para no exponer datos privados de otro usuario.
-  async function limpiarCacheDatos(): Promise<void> {
-    if (!URL_BASE || !("caches" in window)) {
-      return;
-    }
-
-    try {
-      const nombres = await caches.keys();
-      for (const nombre of nombres) {
-        const cache = await caches.open(nombre);
-        const peticiones = await cache.keys();
-        await Promise.all(
-          peticiones
-            .filter((peticion) => peticion.url.startsWith(URL_BASE))
-            .map((peticion) => cache.delete(peticion))
-        );
-      }
-    } catch {
-      // Si el navegador restringe Cache API, continuar sin bloquear.
-    }
-  }
-
-
+  // 2. CARGA DE TUTORIALES DESDE SUPABASE Y AISLAMIENTO DE CACHÉ POR CUENTA
   async function cargarTutoriales(): Promise<void> {
     cargando = true;
     error = "";
@@ -134,14 +146,13 @@
         );
       }
 
-      // Recuperar la sesión guardada en el navegador.
       const {
         data: { session: sesionGuardada },
         error: errorSesion,
       } = await supabase.auth.getSession();
 
       if (errorSesion) {
-        throw errorSesion;
+        throw new Error("No se pudo comprobar su sesión guardada.");
       }
 
       let session = sesionGuardada;
@@ -149,7 +160,6 @@
       usuarioActivoId = session?.user.id ?? null;
       sesionInicializada = true;
 
-      // Comprobar que el token sea válido en Supabase.
       if (session) {
         try {
           const {
@@ -164,42 +174,43 @@
             ) ||
             (!errorUsuario && !user);
 
-          // Si el token es inválido, limpiar la sesión local.
-          // Si falla la red o el servidor, conservar la sesión para consultar caché.
           if (tokenInvalido) {
             usuarioActivoId = null;
             await supabase.auth.signOut({ scope: "local" });
             await limpiarCacheDatos();
+            localStorage.setItem(CLAVE_USUARIO_CACHE, "anon");
 
             session = null;
             tutoriales = [];
 
-            // Avisar y continuar con el listado público.
             sesion.aviso =
               "Su sesión venció. Inicie sesión otra vez.";
           }
         } catch {
-          // Sin conexión al validar el token: continuar con la sesión local.
+          // Sin conexión al validar el token: conservar sesión local para leer caché propia.
         }
       }
 
+      const uidActual = session?.user.id ?? "anon";
+      const uidGuardado = localStorage.getItem(CLAVE_USUARIO_CACHE);
+      if (uidGuardado !== null && uidGuardado !== uidActual) {
+        await limpiarCacheDatos();
+      }
+      localStorage.setItem(CLAVE_USUARIO_CACHE, uidActual);
+
       sesion.actual = session;
       sesion.cargando = false;
-
-      // Guardar el identificador de la sesión.
       usuarioActivoId = session?.user.id ?? null;
 
       const encabezados: Record<string, string> = {
         apikey: CLAVE_PUBLICA,
       };
 
-      // Si existe sesión, enviar el token.
       if (session) {
         encabezados.Authorization =
           `Bearer ${session.access_token}`;
 
         try {
-          // Consultar el perfil y rol del usuario.
           const urlPerfil =
             `${URL_BASE}/rest/v1/usuarios` +
             `?select=id,rol` +
@@ -229,7 +240,6 @@
         }
       }
 
-      // Consultar tutoriales y sus categorías.
       const url =
         `${URL_BASE}/rest/v1/tutoriales` +
         `?select=*,categorias(nombre)` +
@@ -241,30 +251,30 @@
 
       if (!respuesta.ok) {
         throw new Error(
-          `Supabase respondió con error ${respuesta.status}`
+          traducirRespuestaHttp(
+            respuesta.status,
+            null,
+            "cargar el listado de tutoriales"
+          )
         );
       }
-      
+
       fechaCopia = respuesta.headers.get("X-Copia-Fecha");
 
       tutoriales =
         (await respuesta.json()) as TutorialConCategoria[];
-
     } catch (err) {
-      error =
-        err instanceof Error
-          ? err.message
-          : "No se pudieron cargar los tutoriales.";
+      error = traducirErrorUsuario(
+        err,
+        "No se pudieron cargar los tutoriales en este momento."
+      );
     } finally {
       cargando = false;
       sesion.cargando = false;
     }
   }
 
-
-  // 3. CONTROL DE LA SESIÓN
-
-
+  // 3. CONTROL CENTRALIZADO DE LA SESIÓN
   onMount(() => {
     let componenteActivo = true;
 
@@ -278,7 +288,6 @@
         const nuevoUsuarioId =
           nuevaSesion?.user.id ?? null;
 
-        // Registrar la sesión inicial recuperada sin recargar ni limpiar caché.
         if (evento === "INITIAL_SESSION") {
           if (!sesionInicializada) {
             usuarioActivoId = nuevoUsuarioId;
@@ -287,7 +296,6 @@
           return;
         }
 
-        // Solo atender cambios de inicio o cierre.
         if (
           evento !== "SIGNED_IN" &&
           evento !== "SIGNED_OUT"
@@ -295,21 +303,16 @@
           return;
         }
 
-        // Al iniciar sesión otra vez, quitar el aviso.
         if (evento === "SIGNED_IN") {
           sesion.aviso = "";
         }
 
-        // Si la sesión inicial aún no se había registrado, tomar este usuario
-        // sin duplicar la carga inicial ni borrar la caché.
         if (!sesionInicializada) {
           usuarioActivoId = nuevoUsuarioId;
           sesionInicializada = true;
           return;
         }
 
-        // Si sigue siendo el mismo usuario,
-        // no reconstruir el listado ni limpiar caché.
         if (nuevoUsuarioId === usuarioActivoId) {
           return;
         }
@@ -322,8 +325,6 @@
           (usuarioAnteriorId !== null &&
             nuevoUsuarioId !== usuarioAnteriorId);
 
-        // Recargar únicamente cuando cambie
-        // realmente el usuario autenticado.
         setTimeout(() => {
           if (!componenteActivo) {
             return;
@@ -345,40 +346,32 @@
       }
     );
 
-    // Recuperar el filtro guardado.
     filtro = leerFiltro();
-
-    // Carga inicial de la aplicación.
     void cargarTutoriales();
+    navegacionInicial = false;
 
-    // Limpiar la suscripción al desmontar.
     return () => {
       componenteActivo = false;
       subscription.unsubscribe();
     };
   });
 
-  // 5. TRANSICIONES PERMITIDAS POR ROL
-
+  // 4. TRANSICIONES RÁPIDAS DESDE EL LISTADO (EXCLUSIVAS DEL CREADOR AUTOR)
+  // El rol Revisor nunca cambia estados por PATCH directo: debe usar Revisión del tutorial
+  // para registrar atómicamente el dictamen y las observaciones mediante RPC.
   function estadosPermitidos(
     tutorial: TutorialConCategoria
   ): EstadoTutorial[] {
     const perfil = sesion.perfil;
 
-    if (!perfil) {
+    if (!perfil || perfil.rol !== "Creador") {
       return [];
     }
 
-    // El Creador solo puede modificar
-    // sus propios tutoriales.
-    if (
-      perfil.rol === "Creador" &&
-      perfil.id !== tutorial.autor_id
-    ) {
+    if (perfil.id !== tutorial.autor_id) {
       return [];
     }
 
-    // Consultar la máquina de estados.
     return ESTADOS_TUTORIAL.filter((nuevo) =>
       puedeCambiar(
         tutorial.estado,
@@ -388,10 +381,7 @@
     );
   }
 
-
-  // 6. COMPROBAR PASOS DEL TUTORIAL
-
-
+  // 5. COMPROBAR PASOS DEL TUTORIAL ANTES DE ENVIAR A REVISIÓN
   async function tienePasos(
     idTutorial: number
   ): Promise<boolean> {
@@ -428,17 +418,11 @@
     return pasos.length > 0;
   }
 
-
-  // 7. CAMBIAR ESTADO EN SUPABASE
-
-
+  // 6. CAMBIAR ESTADO EN SUPABASE (FUENTE DE VERDAD PRIMERO)
   async function cambiarEstado(
     tutorial: TutorialConCategoria,
     nuevo: EstadoTutorial
   ): Promise<void> {
-
-    // Evitar modificaciones simultáneas
-    // desde esta pantalla.
     if (cambiandoId !== null) {
       return;
     }
@@ -446,7 +430,6 @@
     mensajeCambio = "";
     errorCambio = "";
 
-    // Comprobar que la transición esté permitida.
     if (!estadosPermitidos(tutorial).includes(nuevo)) {
       errorCambio =
         "Su cuenta no puede realizar este cambio de estado.";
@@ -456,9 +439,6 @@
     cambiandoId = tutorial.id;
 
     try {
-      // Regla del Hito 1:
-      // un tutorial debe tener al menos un paso
-      // antes de enviarse a revisión.
       if (
         tutorial.estado === "borrador" &&
         nuevo === "en_revision"
@@ -468,34 +448,28 @@
 
         if (!tieneAlMenosUnPaso) {
           errorCambio =
-            "El tutorial necesita al menos un paso antes " +
-            "de enviarse a revisión.";
+            "El tutorial necesita al menos un paso registrado antes " +
+            "de enviarse a revisión. Use «Editar borrador» para agregarlo.";
           return;
         }
       }
 
-      // Primero modificar la fuente de verdad:
-      // Supabase.
       const resultado = await cambiarEstadoTutorial(
         tutorial.id,
         tutorial.estado,
         nuevo
       );
 
-      // Comprobar la respuesta HTTP.
       if (resultado.codigo !== 200) {
-        errorCambio =
-          "Supabase no permitió cambiar el tutorial " +
-          `(HTTP ${resultado.codigo}). ` +
-          (resultado.detalleError ?? "");
-
+        errorCambio = traducirRespuestaHttp(
+          resultado.codigo,
+          resultado.detalleError,
+          "cambiar el estado del tutorial"
+        );
         return;
       }
 
-      // HTTP 200 con [] no significa éxito.
       if (resultado.filas.length !== 1) {
-
-        // Actualizar el listado desde la base.
         await cargarTutoriales();
 
         errorCambio =
@@ -506,11 +480,9 @@
         return;
       }
 
-      // Supabase confirmó una fila modificada.
       const estadoConfirmado =
         resultado.filas[0].estado;
 
-      // Ahora sí actualizar la copia en memoria.
       tutoriales = tutoriales.map((item) =>
         item.id === tutorial.id
           ? {
@@ -523,36 +495,92 @@
       mensajeCambio =
         `El tutorial «${tutorial.titulo}» pasó a ` +
         `«${nombreEstado(estadoConfirmado)}».`;
-
     } catch (err) {
-      errorCambio =
-        err instanceof Error
-          ? err.message
-          : "No se pudo cambiar el estado del tutorial.";
+      errorCambio = traducirErrorUsuario(
+        err,
+        "No se pudo cambiar el estado del tutorial."
+      );
     } finally {
       cambiandoId = null;
     }
+  }
+
+  function saltarAlContenido(evento: MouseEvent): void {
+    evento.preventDefault();
+    encabezadoPrincipal?.focus();
   }
 </script>
 
 <svelte:window
   onhashchange={() => {
     ruta = window.location.hash || "#/";
+    if (!navegacionInicial) {
+      setTimeout(() => encabezadoPrincipal?.focus(), 0);
+    }
   }}
 />
 
-<header>
-  <p>TutorHub</p>
+<header class="cabecera-sitio">
+  <a
+    href="#titulo-principal"
+    class="enlace-saltar visually-hidden"
+    onclick={saltarAlContenido}
+  >
+    Saltar al contenido principal
+  </a>
 
-  <nav aria-label="Principal">
-    <a href="#/">Tutoriales</a>
-    <a href="#/acceso">Acceso</a>
-    <a href="#/nuevo">Nuevo tutorial</a>
-  </nav>
+  <div class="cabecera-interior">
+    <a class="marca-sitio" href="#/">TutorHub</a>
+
+    <nav aria-label="Principal" class="nav-principal">
+      <ul class="lista-nav" role="list">
+        <li>
+          <a
+            href="#/"
+            aria-current={ruta === "#/" || ruta === "" || idTutorialDetalle !== null || idTutorialEditor !== null
+              ? "page"
+              : undefined}
+          >
+            Mis tutoriales
+          </a>
+        </li>
+        <li>
+          <a
+            href="#/nuevo"
+            aria-current={ruta === "#/nuevo" ? "page" : undefined}
+          >
+            Nuevo tutorial
+          </a>
+        </li>
+        <li>
+          <a
+            href="#/revisiones"
+            aria-current={ruta === "#/revisiones" || idTutorialRevision !== null
+              ? "page"
+              : undefined}
+          >
+            Bandeja de revisión
+          </a>
+        </li>
+        <li>
+          <a
+            href="#/acceso"
+            aria-current={ruta === "#/acceso" ? "page" : undefined}
+          >
+            {sesion.actual
+              ? `Acceso (${sesion.perfil?.rol ?? "Sesión"})`
+              : "Acceso"}
+          </a>
+        </li>
+      </ul>
+    </nav>
+  </div>
 </header>
 
-<main>
-  <h1>TutorHub</h1>
+<main id="contenido-principal">
+  <h1 id="titulo-principal" tabindex="-1" bind:this={encabezadoPrincipal}>
+    TutorHub
+  </h1>
 
   {#if sesion.aviso}
     <p role="alert" class="mensaje-error">
@@ -567,61 +595,52 @@
   {/if}
 
   {#if ruta === "#/acceso"}
-
     <Autenticacion />
 
   {:else if ruta === "#/nuevo"}
-
     <Formulario
       onTutorialCreado={() => void cargarTutoriales()}
     />
 
-  {:else if idTutorial !== null}
+  {:else if idTutorialEditor !== null}
+    {#key idTutorialEditor}
+      <EditorTutorial
+        idTutorial={idTutorialEditor}
+        tutorialInicial={tutorialParaEditar}
+        onTutorialActualizado={() => void cargarTutoriales()}
+      />
+    {/key}
 
-    {#if cargando}
-      <p role="status">Cargando tutorial...</p>
+  {:else if ruta === "#/revisiones"}
+    <BandejaRevision />
 
-    {:else if error}
-      <p role="alert" class="mensaje-error">
-        No se pudo cargar el tutorial: {error}
-      </p>
+  {:else if idTutorialRevision !== null}
+    {#key idTutorialRevision}
+      <RevisionTutorial
+        idTutorial={idTutorialRevision}
+        tutorialInicial={tutorialParaRevisar}
+        onRevisionRegistrada={() => void cargarTutoriales()}
+      />
+    {/key}
 
-      <button
-        type="button"
-        onclick={() => void cargarTutoriales()}
-      >
-        Reintentar
-      </button>
+  {:else if idTutorialDetalle !== null}
+    {#key idTutorialDetalle}
+      <DetalleTutorial
+        idTutorial={idTutorialDetalle}
+        tutorialInicial={tutorialSeleccionado}
+        onVolver={() => {
+          window.location.hash = "#/";
+        }}
+      />
+    {/key}
 
-      <a href="#/">Volver al listado</a>
-
-    {:else if tutorialSeleccionado}
-      {#key tutorialSeleccionado.id}
-        <DetalleTutorial
-          tutorial={tutorialSeleccionado}
-          onVolver={() => {
-            window.location.hash = "#/";
-          }}
-        />
-      {/key}
-
-    {:else}
-      <p role="status">
-        El tutorial no está disponible o no tiene permiso
-        para verlo.
-      </p>
-
-      <a href="#/">Volver al listado</a>
-    {/if}
-
-  {:else if ruta === "#/"}
+  {:else if ruta === "#/" || ruta === ""}
     {#if fechaCopia && !cargando && !error}
-      <p role="status">
-        Mostrando una copia guardada sin conexión el {formatearFechaCopia(fechaCopia)}.
+      <p role="status" class="mensaje-aviso">
+        Mostrando una copia guardada sin conexión el {formatearFechaCopia(fechaCopia)}
       </p>
     {/if}
 
-    
     <Listado
       {tutoriales}
       {filtro}
@@ -640,9 +659,10 @@
     />
 
   {:else}
-
-    <h2>Página no encontrada</h2>
-    <a href="#/">Volver al listado</a>
-
+    <section aria-labelledby="titulo-404" class="bloque-estado">
+      <h2 id="titulo-404">Página no encontrada</h2>
+      <p>La dirección solicitada no corresponde a ninguna vista de TutorHub.</p>
+      <p><a href="#/">Volver a Mis tutoriales</a></p>
+    </section>
   {/if}
 </main>

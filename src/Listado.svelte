@@ -1,12 +1,9 @@
 <script lang="ts">
-  import FilaTutorial from './FilaTutorial.svelte';
-  import { sesion } from './sesion.svelte';
+  import FilaTutorial from "./FilaTutorial.svelte";
+  import { sesion } from "./sesion.svelte";
 
-  import type { FiltroTutorial } from './filtro';
-  import type {
-    EstadoTutorial,
-    TutorialConCategoria,
-  } from './tipos';
+  import type { FiltroTutorial } from "./filtro";
+  import type { EstadoTutorial, TutorialConCategoria } from "./tipos";
 
   let {
     tutoriales,
@@ -30,108 +27,60 @@
     errorCambio: string;
     alCambiarFiltro: (filtro: FiltroTutorial) => void;
     alReintentar: () => Promise<void>;
-    estadosPermitidos: (
-      tutorial: TutorialConCategoria
-    ) => EstadoTutorial[];
+    estadosPermitidos: (tutorial: TutorialConCategoria) => EstadoTutorial[];
     alCambiarEstado: (
       tutorial: TutorialConCategoria,
-      nuevo: EstadoTutorial
+      nuevo: EstadoTutorial,
     ) => Promise<void>;
   } = $props();
 
   let tutorialesFiltrados = $derived(
-    filtro === 'todos'
+    filtro === "todos"
       ? tutoriales
-      : tutoriales.filter(
-          (tutorial) => tutorial.estado === filtro
-        )
+      : tutoriales.filter((tutorial) => tutorial.estado === filtro),
   );
 </script>
 
 <section aria-labelledby="titulo-listado">
-
   <h2 id="titulo-listado">
     {sesion.actual
-      ? 'Tutoriales visibles para mí'
-      : 'Tutoriales publicados'}
+      ? "Mis tutoriales y catálogo visible"
+      : "Tutoriales publicados"}
   </h2>
 
-  <div>
-    <label for="filtro-estado">Filtrar por estado:</label>
+  <p class="texto-secundario">
+    {#if sesion.perfil?.rol === "Creador"}
+      Gestione sus borradores, agregue pasos desde «Editar borrador» y envíelos
+      a revisión cuando estén listos.
+    {:else if sesion.perfil?.rol === "Revisor"}
+      Consulte todos los tutoriales o abra la <a href="#/revisiones"
+        >Bandeja de revisión</a
+      > para evaluar entregas pendientes.
+    {:else}
+      Explore los tutoriales aprobados por la comunidad o <a href="#/acceso"
+        >inicie sesión</a
+      > para gestionar contenido.
+    {/if}
+  </p>
 
-    <select
-      id="filtro-estado"
-      value={filtro}
-      onchange={(evento) =>
-        alCambiarFiltro(
-          evento.currentTarget.value as FiltroTutorial
-        )}
-    >
-      <option value="todos">Todos</option>
-      <option value="borrador">Borrador</option>
-      <option value="en_revision">En revisión</option>
-      <option value="publicado">Publicado</option>
-    </select>
-  </div>
+  <search aria-label="Filtrar tutoriales">
+    <div class="grupo-campo filtro-barra">
+      <label for="filtro-estado">Filtrar por estado</label>
 
-  {#if cargando}
-    <p role="status">
-      Cargando tutoriales desde Supabase...
-    </p>
-
-  {:else if error}
-    <p role="alert" class="mensaje-error">
-      Error al cargar: {error}
-    </p>
-
-    <button
-      type="button"
-      onclick={() => void alReintentar()}
-    >
-      Reintentar
-    </button>
-
-  {:else if tutoriales.length === 0}
-    <p>
-      {sesion.actual
-        ? 'No hay tutoriales disponibles.'
-        : 'No hay tutoriales publicados.'}
-    </p>
-
-  {:else if tutorialesFiltrados.length === 0}
-    <p role="status">
-      Ningún tutorial coincide con el filtro seleccionado.
-    </p>
-
-  {:else}
-    <table>
-      <caption>
-        Listado de tutoriales obtenidos desde Supabase
-      </caption>
-
-      <thead>
-        <tr>
-          <th scope="col">Título</th>
-          <th scope="col">Categoría</th>
-          <th scope="col">Formato</th>
-          <th scope="col">Estado</th>
-          <th scope="col">Acción</th>
-          <th scope="col">Cambiar estado</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        {#each tutorialesFiltrados as tutorial (tutorial.id)}
-          <FilaTutorial
-            {tutorial}
-            estadosPermitidos={estadosPermitidos(tutorial)}
-            {cambiandoId}
-            {alCambiarEstado}
-          />
-        {/each}
-      </tbody>
-    </table>
-  {/if}
+      <select
+        id="filtro-estado"
+        name="filtro-estado"
+        value={filtro}
+        onchange={(evento) =>
+          alCambiarFiltro(evento.currentTarget.value as FiltroTutorial)}
+      >
+        <option value="todos">Todos</option>
+        <option value="borrador">Borrador</option>
+        <option value="en_revision">En revisión</option>
+        <option value="publicado">Publicado</option>
+      </select>
+    </div>
+  </search>
 
   {#if mensajeCambio}
     <p role="status" class="mensaje-exito">
@@ -145,4 +94,76 @@
     </p>
   {/if}
 
+  {#if cargando}
+    <p role="status" class="bloque-estado">
+      Cargando tutoriales disponibles...
+    </p>
+  {:else if error}
+    <div role="alert" class="bloque-alerta">
+      <p class="mensaje-error">{error}</p>
+      <button type="button" onclick={() => void alReintentar()}>
+        Reintentar carga
+      </button>
+    </div>
+  {:else if tutoriales.length === 0}
+    <div class="bloque-estado">
+      {#if sesion.perfil?.rol === "Creador"}
+        <p>
+          Todavía no hay tutoriales disponibles. Cree su primer borrador en <a
+            href="#/nuevo">Nuevo tutorial</a
+          >.
+        </p>
+      {:else if sesion.actual}
+        <p>No hay tutoriales registrados en este momento.</p>
+      {:else}
+        <p>
+          Todavía no hay tutoriales publicados. Puede <a href="#/acceso"
+            >iniciar sesión</a
+          > si cuenta con un perfil de Creador o Revisor.
+        </p>
+      {/if}
+    </div>
+  {:else if tutorialesFiltrados.length === 0}
+    <div role="status" class="bloque-estado">
+      <p>
+        Ningún tutorial coincide con el estado seleccionado. Cambie el filtro a
+        «Todos» para ver el listado completo.
+      </p>
+    </div>
+  {:else}
+    <div
+      class="tabla-contenedor"
+      role="region"
+      aria-labelledby="caption-tutoriales"
+    >
+      <table>
+        <caption id="caption-tutoriales">
+          Listado de tutoriales ({tutorialesFiltrados.length}
+          {tutorialesFiltrados.length === 1 ? "resultado" : "resultados"})
+        </caption>
+
+        <thead>
+          <tr>
+            <th scope="col">Título</th>
+            <th scope="col">Categoría</th>
+            <th scope="col">Formato</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Navegación</th>
+            <th scope="col">Cambiar estado</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {#each tutorialesFiltrados as tutorial (tutorial.id)}
+            <FilaTutorial
+              {tutorial}
+              estadosPermitidos={estadosPermitidos(tutorial)}
+              {cambiandoId}
+              {alCambiarEstado}
+            />
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
 </section>

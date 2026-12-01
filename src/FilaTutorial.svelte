@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { nombreEstado } from './estado';
+  import { mostrarFormato, nombreEstado } from './estado';
+  import { sesion } from './sesion.svelte';
   import type {
     EstadoTutorial,
-    FormatoTutorial,
     TutorialConCategoria,
   } from './tipos';
 
@@ -21,44 +21,90 @@
     ) => Promise<void>;
   } = $props();
 
-  function mostrarFormato(formato: FormatoTutorial): string {
-    if (formato === 'paso-a-paso') return 'Paso a paso';
-    if (formato === 'video') return 'Video';
-    return 'Interactivo';
-  }
+  let puedeEditarBorrador = $derived(
+    sesion.perfil?.rol === 'Creador' &&
+      sesion.perfil.id === tutorial.autor_id &&
+      tutorial.estado === 'borrador'
+  );
+
+  let puedeRevisar = $derived(
+    sesion.perfil?.rol === 'Revisor' &&
+      tutorial.estado === 'en_revision'
+  );
 </script>
 
 <tr>
-  <td>{tutorial.titulo}</td>
+  <th scope="row" data-label="Título">{tutorial.titulo}</th>
 
-  <td>{tutorial.categorias?.nombre ?? 'Sin categoría'}</td>
-
-  <td>{mostrarFormato(tutorial.formato)}</td>
-
-  <td>{nombreEstado(tutorial.estado)}</td>
-
-  <td>
-    <a
-      href={`#/tutoriales/${tutorial.id}`}
-      aria-label={`Ver detalle de ${tutorial.titulo}`}
-    >
-      Ver detalle
-    </a>
+  <td data-label="Categoría">
+    {tutorial.categorias?.nombre ?? 'Sin categoría'}
   </td>
 
-  <td>
-    {#each estadosPermitidos as nuevo (nuevo)}
-      <button
-        type="button"
-        disabled={cambiandoId !== null}
-        onclick={() => void alCambiarEstado(tutorial, nuevo)}
+  <td data-label="Formato">{mostrarFormato(tutorial.formato)}</td>
+
+  <td data-label="Estado">
+    <span class="etiqueta-estado estado-{tutorial.estado}">
+      {nombreEstado(tutorial.estado)}
+    </span>
+  </td>
+
+  <td data-label="Navegación">
+    <div class="acciones-celda">
+      <a
+        href={`#/tutoriales/${tutorial.id}`}
+        aria-label={`Ver detalle de ${tutorial.titulo}`}
       >
-        {cambiandoId === tutorial.id
-          ? 'Guardando...'
-          : `Pasar a ${nombreEstado(nuevo)}`}
-      </button>
-    {:else}
-      <span>Sin acciones disponibles</span>
-    {/each}
+        Ver detalle
+      </a>
+
+      {#if puedeEditarBorrador}
+        <a
+          href={`#/tutoriales/${tutorial.id}/editar`}
+          aria-label={`Editar borrador: ${tutorial.titulo}`}
+        >
+          Editar borrador
+        </a>
+      {/if}
+
+      {#if puedeRevisar}
+        <a
+          href={`#/revisiones/${tutorial.id}`}
+          aria-label={`Revisar tutorial: ${tutorial.titulo}`}
+        >
+          Revisar tutorial
+        </a>
+      {/if}
+    </div>
+  </td>
+
+  <td data-label="Cambiar estado">
+    <div class="acciones-celda">
+      {#if estadosPermitidos.length > 0}
+        {#each estadosPermitidos as nuevo (nuevo)}
+          <button
+            type="button"
+            disabled={cambiandoId !== null}
+            aria-label={cambiandoId === tutorial.id
+              ? `Guardando cambio de ${tutorial.titulo}`
+              : `Pasar a ${nombreEstado(nuevo)}: ${tutorial.titulo}`}
+            onclick={() => void alCambiarEstado(tutorial, nuevo)}
+          >
+            {cambiandoId === tutorial.id
+              ? 'Guardando...'
+              : `Pasar a ${nombreEstado(nuevo)}`}
+          </button>
+        {/each}
+      {:else if puedeRevisar}
+        <a
+          class="enlace-boton boton-secundario"
+          href={`#/revisiones/${tutorial.id}`}
+          aria-label={`Emitir dictamen para ${tutorial.titulo}`}
+        >
+          Emitir dictamen
+        </a>
+      {:else}
+        <span class="texto-secundario">Sin acciones rápidas</span>
+      {/if}
+    </div>
   </td>
 </tr>
