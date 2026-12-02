@@ -27,7 +27,7 @@
   function validarNombre(valor: string): string {
     const limpio = normalizarNombre(valor);
     if (limpio.length < 2) {
-      return 'Ingrese su nombre (al menos 2 letras).';
+      return 'Ingrese su nombre completo (al menos 2 letras).';
     }
     if (!PATRON_NOMBRE.test(limpio)) {
       return 'Use solo letras y espacios para su nombre.';
@@ -66,8 +66,8 @@
     },
   ]);
 
-  function validarContrasena(valor: string): string {
-    if (valor.trim().length === 0) {
+  function validarContrasena(): string {
+    if (contrasena.trim().length === 0) {
       return 'Ingrese una contraseña que cumpla los requisitos indicados (no puede estar vacía ni contener solo espacios).';
     }
 
@@ -82,13 +82,16 @@
     return '';
   }
 
-  let errorContrasena = $derived(enviado ? validarContrasena(contrasena) : '');
+  let errorContrasena = $derived(enviado ? validarContrasena() : '');
 
-  let errorConfirmacion = $derived(
-    enviado && confirmacion !== contrasena
-      ? 'La confirmación no coincide con la contraseña.'
-      : ''
-  );
+  let errorConfirmacion = $derived.by(() => {
+    if (!enviado) return '';
+    if (confirmacion === '') return 'Confirme su contraseña.';
+    if (confirmacion !== contrasena) {
+      return 'La confirmación no coincide con la contraseña.';
+    }
+    return '';
+  });
 
   function traducirErrorRegistro(mensaje: string): string {
     const texto = mensaje.toLowerCase();
@@ -131,12 +134,12 @@
       return;
     }
 
-    if (validarContrasena(contrasena)) {
+    if (validarContrasena()) {
       inputContrasena?.focus();
       return;
     }
 
-    if (confirmacion !== contrasena) {
+    if (confirmacion === '' || confirmacion !== contrasena) {
       inputConfirmacion?.focus();
       return;
     }
@@ -288,7 +291,7 @@
         <div id="contrasena-registro-ayuda" class="texto-secundario">
           <p>La contraseña debe incluir:</p>
           <ul>
-            {#each requisitosContrasena as req}
+            {#each requisitosContrasena as req (req.texto)}
               <li>
                 <span aria-hidden="true">{req.cumple ? '✓' : '○'}</span>
                 <span class="visually-hidden">

@@ -70,8 +70,4 @@
     </p>
   </article>
 
-  <div class="acciones-celda">
-    <a class="enlace-boton" href="#/">Volver a Mis tutoriales</a>
-    <a class="enlace-boton" href="#/registro">Crear cuenta</a>
-  </div>
 </section>
