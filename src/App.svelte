@@ -9,6 +9,9 @@
   import Listado from "./Listado.svelte";
   import RevisionTutorial from "./RevisionTutorial.svelte";
 
+  import Privacidad from "./Privacidad.svelte";
+  import Registro from "./Registro.svelte";
+
   import { traducirErrorUsuario, traducirRespuestaHttp } from "./errores";
   import { supabase } from "./supabase";
   import {
@@ -84,6 +87,8 @@
     if (idTutorialDetalle !== null) return "Detalle del tutorial | TutorHub";
     if (idTutorialEditor !== null) return "Editor de tutorial | TutorHub";
     if (idTutorialRevision !== null) return "Revisión del tutorial | TutorHub";
+    if (ruta === "#/registro") return "Crear cuenta | TutorHub";
+    if (ruta === "#/privacidad") return "Aviso de privacidad | TutorHub";
     return "Página no encontrada | TutorHub";
   });
 
@@ -379,7 +384,11 @@
     <p role="status">Comprobando la sesión de TutorHub...</p>
   {:else if ruta === "#/acceso"}
     <Autenticacion />
+  {:else if ruta === "#/registro"}
+    <Registro />
 
+  {:else if ruta === "#/privacidad"}
+    <Privacidad />
   {:else if ruta === "#/nuevo"}
     <Formulario
       onTutorialCreado={() => void cargarTutoriales()}
@@ -448,3 +457,9 @@
   {/if}
   {/key}
 </main>
+
+<footer class="pie-sitio">
+  <p>
+    TutorHub · <a href="#/privacidad">Aviso de privacidad</a>
+  </p>
+</footer>

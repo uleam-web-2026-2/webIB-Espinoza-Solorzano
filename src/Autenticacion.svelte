@@ -184,6 +184,10 @@
         {procesando ? 'Ingresando...' : 'Iniciar sesión'}
       </button>
     </form>
+    <p class="texto-secundario">
+      ¿Todavía no tiene cuenta? <a href="#/registro">Crear cuenta</a> ·
+      <a href="#/privacidad">Aviso de privacidad</a>
+    </p>
   {/if}
 
   {#if error}
