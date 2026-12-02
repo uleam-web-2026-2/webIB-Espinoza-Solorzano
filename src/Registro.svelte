@@ -30,7 +30,7 @@
       return 'Ingrese su nombre completo (al menos 2 letras).';
     }
     if (!PATRON_NOMBRE.test(limpio)) {
-      return 'Use solo letras y espacios para su nombre.';
+      return 'Use letras separadas por espacios, guiones o apóstrofos.';
     }
     return '';
   }
@@ -96,9 +96,6 @@
   function traducirErrorRegistro(mensaje: string): string {
     const texto = mensaje.toLowerCase();
 
-    if (texto.includes('already registered') || texto.includes('already exists')) {
-      return 'Ya existe una cuenta registrada con ese correo electrónico.';
-    }
     if (texto.includes('password should be at least') || texto.includes('weak password')) {
       return 'La contraseña no cumple con el mínimo de seguridad requerido.';
     }
@@ -120,6 +117,7 @@
 
   async function registrarCuenta(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (procesando) return;
     enviado = true;
     error = '';
     exito = '';
@@ -155,27 +153,20 @@
           data: {
             nombre: normalizarNombre(nombre),
           },
-          emailRedirectTo: `${window.location.origin}/#/acceso`,
+          emailRedirectTo: new URL('?confirmacion=registro', window.location.href).href,
         },
       });
 
       if (errorAuth) {
-        throw errorAuth;
-      }
-
-      // Cuando la confirmación de correo está activa, Supabase devuelve identities vacío si el correo ya existe.
-      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        error = 'Ya existe una cuenta registrada con ese correo electrónico.';
-        inputCorreo?.focus();
-        return;
+        const correoExistente = ['user_already_exists', 'email_exists'].includes(errorAuth.code ?? '');
+        if (!correoExistente) throw errorAuth;
       }
 
       if (data.session) {
-        exito =
-          'Su cuenta de Creador fue creada y la sesión se inició correctamente.';
+        window.location.hash = '/acceso';
       } else {
         exito =
-          `Cuenta creada para ${correoLimpio}. Revise su correo electrónico y abra el enlace de confirmación antes de iniciar sesión.`;
+          'Si el correo admite el registro, recibirás un enlace para confirmar la cuenta. Si ya tienes una cuenta, inicia sesión.';
       }
 
       nombre = '';
@@ -207,7 +198,7 @@
     </div>
 
     <div class="acciones-celda">
-      <a class="enlace-boton" href="#/">Ir a Mis tutoriales</a>
+      <a class="enlace-boton" href="#/">Ir a la biblioteca</a>
       <a class="enlace-boton" href="#/acceso">Gestionar sesión</a>
     </div>
   {:else}

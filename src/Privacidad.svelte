@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Reemplazar por el correo institucional real del equipo responsable de TutorHub.
+  // Confirmar antes del despliegue quién atiende las solicitudes de este buzón.
   const CORREO_CONTACTO = 'e1316837812@live.uleam.edu.ec';
 </script>
 
@@ -16,7 +16,7 @@
       Para crear una cuenta solicitamos únicamente su <strong>nombre</strong>, <strong>correo electrónico</strong> y <strong>contraseña</strong>. No pedimos número de cédula, dirección física, teléfono ni datos bancarios reales.
     </p>
     <p>
-      Si crea o revisa contenido en la plataforma, almacenamos los tutoriales, pasos, enlaces de capturas y observaciones de revisión que usted registre voluntariamente. En el navegador guardamos solo preferencias locales de interfaz (filtro por estado y borrador temporal de la pestaña) y copias de consulta sin conexión del catálogo público.
+      Si crea o revisa contenido en la plataforma, almacenamos los tutoriales, pasos, enlaces de capturas y observaciones de revisión que usted registre voluntariamente. En el navegador guardamos la sesión de Supabase, el filtro por estado, el borrador temporal de la pestaña con el identificador de usuario que permite separarlo por sesión y copias del catálogo público para consultar sin conexión.
     </p>
   </article>
 
@@ -32,7 +32,7 @@
   <article aria-labelledby="priv-quien">
     <h3 id="priv-quien">Quién los ve</h3>
     <p>
-      Los <strong>tutoriales en estado publicado</strong> son visibles para cualquier visitante del catálogo público. Sus tutoriales en borrador o en revisión solo son visibles para usted y para los usuarios con rol <strong>Revisor</strong> encargados de evaluarlos, mediante políticas de seguridad a nivel de fila (RLS) en la base de datos.
+      Los <strong>tutoriales en estado publicado</strong> son visibles para cualquier visitante del catálogo público. Los borradores y los tutoriales en revisión son visibles para su autor y para quienes tienen el rol <strong>Revisor</strong>. La base de datos aplica estos permisos mediante políticas de seguridad a nivel de fila.
     </p>
     <p>
       <strong>Servicios activos actualmente:</strong> la autenticación y la base de datos funcionan sobre <strong>Supabase</strong>, y la aplicación web se aloja en <strong>Render</strong> bajo HTTPS. No vendemos ni cedemos datos personales a terceros con fines publicitarios.

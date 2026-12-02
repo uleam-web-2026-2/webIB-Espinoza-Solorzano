@@ -163,16 +163,15 @@
   }
 </script>
 
-<section class="revision-tutorial" aria-labelledby="titulo-revision">
+<section class="revision-tutorial" aria-labelledby="titulo-principal">
   <div class="barra-acciones-vista">
-    <h2 id="titulo-revision">Revisión del tutorial</h2>
 
     <div class="acciones-celda">
       <a class="enlace-boton boton-secundario" href="#/revisiones">
-        Volver a Bandeja de revisión
+        Volver a la bandeja de revisión
       </a>
       <a class="enlace-boton boton-secundario" href="#/">
-        Ir a Mis tutoriales
+        Ir a la biblioteca
       </a>
     </div>
   </div>
@@ -193,7 +192,7 @@
       <p class="mensaje-error">
         Acceso restringido: solo el rol Revisor puede emitir dictámenes de aprobación o devolución.
       </p>
-      <p>Regrese a <a href="#/">Mis tutoriales</a>.</p>
+      <p>Regrese a la <a href="#/">biblioteca</a>.</p>
     </div>
 
   {:else if errorCarga}
@@ -215,8 +214,9 @@
       <p role="status" class="mensaje-exito">{mensajeExito}</p>
     {/if}
 
-    <article class="tarjeta-resumen" aria-labelledby="nombre-tut-rev">
-      <h3 id="nombre-tut-rev">{tutorial.titulo}</h3>
+    <article class="tarjeta-resumen resumen-entrega" aria-labelledby="nombre-tut-rev">
+      <h2 id="nombre-tut-rev">{tutorial.titulo}</h2>
+      {#if tutorial.descripcion}<p class="descripcion-lectura">{tutorial.descripcion}</p>{/if}
 
       <dl class="lista-metadatos">
         <div>
@@ -235,22 +235,18 @@
             </span>
           </dd>
         </div>
-        <div>
-          <dt>Descripción</dt>
-          <dd>{tutorial.descripcion ?? 'Sin descripción registrada.'}</dd>
-        </div>
       </dl>
     </article>
 
     <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-rev">
-      <h3 id="subtitulo-pasos-rev">Pasos enviados por el autor ({pasos.length})</h3>
+      <h2 id="subtitulo-pasos-rev">Pasos enviados por el autor ({pasos.length})</h2>
 
       {#if pasos.length === 0}
         <p class="bloque-estado">
           Este tutorial no tiene pasos registrados. Se recomienda devolverlo a borrador solicitando completar sus pasos.
         </p>
       {:else}
-        <ol class="lista-pasos">
+        <ol class="lista-pasos" role="list">
           {#each pasos as paso, idx (paso.id)}
             {@const urlCapturaSegura = obtenerUrlSegura(paso.captura_url)}
             <li class="item-paso">
@@ -290,8 +286,25 @@
       {/if}
     </section>
 
-    <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-dictamen">
-      <h3 id="subtitulo-dictamen">Emitir dictamen de revisión</h3>
+    {#if revisiones.length > 0}
+      <section class="bloque-seccion" aria-labelledby="subtitulo-rev-anteriores">
+        <h2 id="subtitulo-rev-anteriores">Revisiones registradas ({revisiones.length})</h2>
+        <ul class="lista-revisiones">
+          {#each revisiones as rev (rev.id)}
+            <li class="item-revision">
+              <p>
+                <strong>{rev.resultado}</strong>
+                <span class="texto-secundario"> · {formatearFecha(rev.fecha_revision)}</span>
+              </p>
+              <p>{rev.observaciones ?? 'Sin observaciones adicionales.'}</p>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
+    <section class="bloque-seccion panel-dictamen" aria-labelledby="subtitulo-dictamen">
+      <h2 id="subtitulo-dictamen">Emitir dictamen de revisión</h2>
 
       {#if tutorial.estado !== 'en_revision'}
         <p role="status" class="bloque-estado">
@@ -306,6 +319,7 @@
           aria-labelledby="subtitulo-dictamen"
         >
           <fieldset
+            disabled={enviando}
             class="grupo-campo fieldset-opciones"
             aria-describedby={errores.resultado ? 'error-resultado-rev' : undefined}
           >
@@ -358,6 +372,7 @@
               bind:this={textareaObservaciones}
               id="observaciones-revision"
               name="observaciones"
+              disabled={enviando}
               rows="4"
               bind:value={observaciones}
               required={resultado === 'Devuelto'}
@@ -385,21 +400,5 @@
       {/if}
     </section>
 
-    {#if revisiones.length > 0}
-      <section class="bloque-seccion" aria-labelledby="subtitulo-rev-anteriores">
-        <h3 id="subtitulo-rev-anteriores">Revisiones registradas ({revisiones.length})</h3>
-        <ul class="lista-revisiones">
-          {#each revisiones as rev (rev.id)}
-            <li class="item-revision">
-              <p>
-                <strong>{rev.resultado}</strong>
-                <span class="texto-secundario"> · {formatearFecha(rev.fecha_revision)}</span>
-              </p>
-              <p>{rev.observaciones ?? 'Sin observaciones adicionales.'}</p>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
   {/if}
 </section>

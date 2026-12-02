@@ -293,8 +293,8 @@
   }
 </script>
 
-<section class="nuevo-tutorial" aria-labelledby="titulo-nuevo">
-  <h2 id="titulo-nuevo">Nuevo tutorial</h2>
+<section class="nuevo-tutorial" aria-labelledby="titulo-principal">
+  <p class="guia-borrador">Guarde los datos del tutorial para abrir el editor y agregar sus pasos.</p>
 
   {#if !sesion.cargando && !sesion.actual}
     <p class="mensaje-aviso" role="status">
@@ -321,11 +321,11 @@
     </p>
   {/if}
 
-  <form
+  <form class="panel-creacion"
     onsubmit={handleSubmit}
     oninput={guardarBorrador}
     novalidate
-    aria-labelledby="titulo-nuevo"
+    aria-labelledby="titulo-principal"
   >
     <div class="grupo-campo">
       <label for="titulo">Título del tutorial (obligatorio)</label>
@@ -347,55 +347,57 @@
       {/if}
     </div>
 
-    <div class="grupo-campo">
-      <label for="categoria">Categoría (obligatorio)</label>
-      <select
-        bind:this={selectCategoria}
-        id="categoria"
-        name="categoria"
-        bind:value={categoria}
-        required
-        aria-invalid={errorCategoria ? 'true' : undefined}
-        aria-describedby={errorCategoria ? 'categoria-error' : undefined}
-      >
-        <option value="">Seleccione una categoría</option>
+    <div class="fila-dos-columnas">
+      <div class="grupo-campo">
+        <label for="categoria">Categoría (obligatorio)</label>
+        <select
+          bind:this={selectCategoria}
+          id="categoria"
+          name="categoria"
+          bind:value={categoria}
+          required
+          aria-invalid={errorCategoria ? 'true' : undefined}
+          aria-describedby={errorCategoria ? 'categoria-error' : undefined}
+        >
+          <option value="">Seleccione una categoría</option>
 
-        {#each categorias as item (item.id)}
-          <option value={String(item.id)}>
-            {item.nombre}
-          </option>
-        {/each}
-      </select>
+          {#each categorias as item (item.id)}
+            <option value={String(item.id)}>
+              {item.nombre}
+            </option>
+          {/each}
+        </select>
 
-      {#if errorCategoria}
-        <p id="categoria-error" class="mensaje-error" role="alert">
-          Seleccione una categoría para el tutorial.
-        </p>
-      {/if}
-    </div>
+        {#if errorCategoria}
+          <p id="categoria-error" class="mensaje-error" role="alert">
+            Seleccione una categoría para el tutorial.
+          </p>
+        {/if}
+      </div>
 
-    <div class="grupo-campo">
-      <label for="formato">Formato (obligatorio)</label>
-      <select
-        bind:this={selectFormato}
-        id="formato"
-        name="formato"
-        bind:value={formato}
-        required
-        aria-invalid={errorFormato ? 'true' : undefined}
-        aria-describedby={errorFormato ? 'formato-error' : undefined}
-      >
-        <option value="">Seleccione un formato</option>
-        <option value="paso-a-paso">Paso a paso</option>
-        <option value="video">Video</option>
-        <option value="interactivo">Interactivo</option>
-      </select>
+      <div class="grupo-campo">
+        <label for="formato">Formato (obligatorio)</label>
+        <select
+          bind:this={selectFormato}
+          id="formato"
+          name="formato"
+          bind:value={formato}
+          required
+          aria-invalid={errorFormato ? 'true' : undefined}
+          aria-describedby={errorFormato ? 'formato-error' : undefined}
+        >
+          <option value="">Seleccione un formato</option>
+          <option value="paso-a-paso">Paso a paso</option>
+          <option value="video">Video</option>
+          <option value="interactivo">Interactivo</option>
+        </select>
 
-      {#if errorFormato}
-        <p id="formato-error" class="mensaje-error" role="alert">
-          Seleccione el formato del tutorial.
-        </p>
-      {/if}
+        {#if errorFormato}
+          <p id="formato-error" class="mensaje-error" role="alert">
+            Seleccione el formato del tutorial.
+          </p>
+        {/if}
+      </div>
     </div>
 
     <div class="grupo-campo">
@@ -423,7 +425,7 @@
         <p>{mensajeExito}</p>
         {#if idRecienCreado !== null}
           <p>
-            Continúe ahora en <a href={`#/tutoriales/${idRecienCreado}/editar`}>Editar borrador y agregar pasos</a> o vuelva a <a href="#/">Mis tutoriales</a>.
+            Continúe ahora en <a href={`#/tutoriales/${idRecienCreado}/editar`}>Editar borrador y agregar pasos</a> o vuelva a la <a href="#/">biblioteca</a>.
           </p>
         {/if}
       </div>

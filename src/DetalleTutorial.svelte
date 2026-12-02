@@ -122,9 +122,9 @@
   });
 </script>
 
-<section class="detalle-tutorial" aria-labelledby="titulo-detalle">
+<section class="detalle-tutorial" aria-labelledby="titulo-principal">
   <div class="barra-acciones-vista">
-    <h2 id="titulo-detalle">Detalle del tutorial</h2>
+
 
     <div class="acciones-celda">
       <button type="button" class="boton-secundario" onclick={onVolver}>
@@ -162,16 +162,17 @@
         El tutorial solicitado no existe o su cuenta no tiene permiso para consultarlo.
       </p>
       <p>
-        Regrese a <a href="#/">Mis tutoriales</a> para elegir un tutorial disponible.
+        Regrese a la <a href="#/">Biblioteca</a> para elegir un tutorial disponible.
       </p>
     </div>
 
   {:else}
     {#if fechaCopia}
-      <p role="status">Copia pública guardada el {formatearFecha(fechaCopia)}. Las referencias visuales requieren conexión.</p>
+      <p class="mensaje-aviso" role="status">Copia pública guardada el {formatearFecha(fechaCopia)}. Las referencias visuales requieren conexión.</p>
     {/if}
     <article class="tarjeta-resumen" aria-labelledby="nombre-tutorial-detalle">
-      <h3 id="nombre-tutorial-detalle">{tutorial.titulo}</h3>
+      <h2 id="nombre-tutorial-detalle">{tutorial.titulo}</h2>
+      {#if tutorial.descripcion}<p class="descripcion-lectura">{tutorial.descripcion}</p>{/if}
 
       <dl class="lista-metadatos">
         <div>
@@ -190,15 +191,12 @@
             </span>
           </dd>
         </div>
-        <div>
-          <dt>Descripción</dt>
-          <dd>{tutorial.descripcion ?? 'Sin descripción registrada.'}</dd>
-        </div>
+
       </dl>
     </article>
 
     <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-detalle">
-      <h3 id="subtitulo-pasos-detalle">Pasos del tutorial ({pasos.length})</h3>
+      <h2 id="subtitulo-pasos-detalle">Pasos del tutorial ({pasos.length})</h2>
 
       {#if pasos.length === 0}
         <div class="bloque-estado">
@@ -210,7 +208,7 @@
           {/if}
         </div>
       {:else}
-        <ol class="lista-pasos">
+        <ol class="lista-pasos" role="list">
           {#each pasos as paso, idx (paso.id)}
             {@const urlCapturaSegura = obtenerUrlSegura(paso.captura_url)}
             <li class="item-paso">
@@ -258,7 +256,7 @@
 
     {#if puedeVerRevisiones && !fechaCopia}
       <section class="bloque-seccion" aria-labelledby="subtitulo-historial-rev">
-        <h3 id="subtitulo-historial-rev">Historial de revisiones</h3>
+        <h2 id="subtitulo-historial-rev">Historial de revisiones</h2>
         {#if errorHistorial}
           <p role="alert" class="mensaje-error">{errorHistorial}</p>
           <button type="button" onclick={() => void cargarHistorial()}>Reintentar historial</button>

@@ -49,9 +49,8 @@
   });
 </script>
 
-<section class="bandeja-revision" aria-labelledby="titulo-bandeja">
+<section class="bandeja-revision" aria-labelledby="titulo-principal">
   <div class="barra-acciones-vista">
-    <h2 id="titulo-bandeja">Bandeja de revisión</h2>
 
     {#if sesion.perfil?.rol === 'Revisor'}
       <button
@@ -81,7 +80,7 @@
       <p class="mensaje-error">
         Acceso restringido: su cuenta tiene rol {sesion.perfil?.rol ?? 'sin asignar'} y esta bandeja es exclusiva para el rol Revisor.
       </p>
-      <p>Regrese a <a href="#/">Mis tutoriales</a> para gestionar sus propios contenidos.</p>
+      <p>Regrese a la <a href="#/">biblioteca</a> para gestionar sus propios contenidos.</p>
     </div>
 
   {:else if cargando}
@@ -110,65 +109,26 @@
           No hay tutoriales pendientes en estado «En revisión» en este momento.
         </p>
         <p>
-          Puede consultar los tutoriales ya evaluados en <a href="#/">Mis tutoriales</a>.
+          Puede consultar los tutoriales ya evaluados en la <a href="#/">biblioteca</a>.
         </p>
       </div>
     {:else}
-      <p class="texto-secundario">
-        Seleccione un tutorial para inspeccionar sus pasos y emitir un dictamen de aprobación o devolución con observaciones.
-      </p>
-
-      <div
-        class="tabla-contenedor"
-        role="region"
-        aria-labelledby="caption-bandeja"
-      >
-        <table>
-          <caption id="caption-bandeja">
-            Tutoriales pendientes de revisión ({tutorialesEnRevision.length})
-          </caption>
-
-          <thead>
-            <tr>
-              <th scope="col">Título</th>
-              <th scope="col">Categoría</th>
-              <th scope="col">Formato</th>
-              <th scope="col">Fecha de envío</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Evaluación</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {#each tutorialesEnRevision as item (item.id)}
-              <tr>
-                <th scope="row" data-label="Título">{item.titulo}</th>
-                <td data-label="Categoría">
-                  {item.categorias?.nombre ?? 'Sin categoría'}
-                </td>
-                <td data-label="Formato">{mostrarFormato(item.formato)}</td>
-                <td data-label="Fecha de envío">
-                  {formatearFecha(item.fecha_actualizacion ?? item.fecha_creacion)}
-                </td>
-                <td data-label="Estado">
-                  <span class="etiqueta-estado estado-{item.estado}">
-                    {nombreEstado(item.estado)}
-                  </span>
-                </td>
-                <td data-label="Evaluación">
-                  <a
-                    class="enlace-boton"
-                    href={`#/revisiones/${item.id}`}
-                    aria-label={`Revisar tutorial: ${item.titulo}`}
-                  >
-                    Revisar tutorial
-                  </a>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+      <section aria-labelledby="pendientes-bandeja">
+        <h2 id="pendientes-bandeja">Tutoriales pendientes de revisión ({tutorialesEnRevision.length})</h2>
+        <ul class="entregas-revision" role="list">
+          {#each tutorialesEnRevision as item (item.id)}
+            <li>
+              <div>
+                <p class="ficha-meta">{item.categorias?.nombre ?? 'Sin categoría'} · {mostrarFormato(item.formato)}</p>
+                <h3>{item.titulo}</h3>
+                <p class="fecha-entrega">Fecha de envío: <time datetime={item.fecha_actualizacion ?? item.fecha_creacion}>{formatearFecha(item.fecha_actualizacion ?? item.fecha_creacion)}</time></p>
+              </div>
+              <span class="etiqueta-estado estado-{item.estado}">{nombreEstado(item.estado)}</span>
+              <a class="enlace-boton" href={`#/revisiones/${item.id}`} aria-label={`Revisar tutorial: ${item.titulo}`}>Revisar tutorial</a>
+            </li>
+          {/each}
+        </ul>
+      </section>
     {/if}
   {/if}
 </section>

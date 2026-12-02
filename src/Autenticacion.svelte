@@ -95,8 +95,8 @@
   }
 </script>
 
-<section class="seccion-acceso" aria-labelledby="titulo-auth">
-  <h2 id="titulo-auth">Acceso a TutorHub</h2>
+<section class="seccion-acceso" aria-labelledby="titulo-principal">
+
 
   {#if sesion.cargando}
     <p role="status" class="bloque-estado">Comprobando sesión activa...</p>
@@ -112,7 +112,7 @@
     </div>
 
     <div class="acciones-celda">
-      <a class="enlace-boton" href="#/">Ir a Mis tutoriales</a>
+      <a class="enlace-boton" href="#/">Ir a la biblioteca</a>
 
       {#if sesion.perfil?.rol === 'Creador'}
         <a class="enlace-boton" href="#/nuevo">Crear nuevo tutorial</a>
@@ -134,7 +134,7 @@
       Ingrese con su cuenta de Creador o Revisor para gestionar tutoriales.
     </p>
 
-    <form onsubmit={iniciarSesion} novalidate aria-labelledby="titulo-auth">
+    <form onsubmit={iniciarSesion} novalidate aria-labelledby="titulo-principal">
       <div class="grupo-campo">
         <label for="correo-auth">Correo electrónico (obligatorio)</label>
         <input
@@ -184,10 +184,7 @@
         {procesando ? 'Ingresando...' : 'Iniciar sesión'}
       </button>
     </form>
-    <p class="texto-secundario">
-      ¿Todavía no tiene cuenta? <a href="#/registro">Crear cuenta</a> ·
-      <a href="#/privacidad">Aviso de privacidad</a>
-    </p>
+    <p>¿Todavía no tienes cuenta? <a href="#/registro">Crear cuenta</a></p>
   {/if}
 
   {#if error}

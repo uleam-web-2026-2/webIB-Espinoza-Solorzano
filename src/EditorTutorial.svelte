@@ -378,16 +378,21 @@
       enviandoRevision = false;
     }
   }
+  const seccionesEditor = [
+    { id: 'subtitulo-datos-borrador', nombre: 'Datos generales' },
+    { id: 'subtitulo-pasos-editor', nombre: 'Pasos guardados' },
+    { id: 'subtitulo-form-paso', nombre: 'Formulario de paso' },
+    { id: 'subtitulo-enviar-revision', nombre: 'Enviar a revisión' },
+  ];
 </script>
 
-<section class="editor-tutorial" aria-labelledby="titulo-editor">
+<section class="editor-tutorial" aria-labelledby="titulo-principal">
   <div class="barra-acciones-vista">
-    <h2 id="titulo-editor">Editor de tutorial</h2>
     <div class="acciones-celda">
-      <a class="enlace-boton boton-secundario" href="#/">Volver a Mis tutoriales</a>
+      <a class="enlace-boton boton-secundario" href="#/">Volver a la biblioteca</a>
       {#if tutorial}
         <a class="enlace-boton boton-secundario" href={`#/tutoriales/${tutorial.id}`}>
-          Ver vista de detalle
+          Ver detalle del tutorial
         </a>
       {/if}
     </div>
@@ -458,359 +463,374 @@
       </div>
     {/if}
 
-    <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-datos-borrador">
-      <h3 id="subtitulo-datos-borrador">
-        1. Datos generales de «{tutorial.titulo}» ({mostrarFormato(tutorial.formato)} · {nombreEstado(tutorial.estado)})
-      </h3>
+    <div class="taller-editor">
+      <nav aria-label="Secciones del borrador" class="indice-editor">
+        <strong>{tutorial.titulo}</strong>
+        <p>{mostrarFormato(tutorial.formato)} · {nombreEstado(tutorial.estado)}</p>
+        {#each seccionesEditor as seccion}
+          <button type="button" onclick={() => document.getElementById(seccion.id)?.focus()}>
+            {seccion.nombre}
+          </button>
+        {/each}
+      </nav>
+      <div class="paneles-editor">
+        <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-datos-borrador">
+          <h2 id="subtitulo-datos-borrador" tabindex="-1">
+            Datos generales
+          </h2>
 
-      <form
-        onsubmit={guardarDatosGenerales}
-        novalidate
-        aria-labelledby="subtitulo-datos-borrador"
-      >
-        <div class="grupo-campo">
-          <label for="editor-titulo">Título del tutorial (obligatorio)</label>
-          <input
-            bind:this={inputTituloBorrador}
-            id="editor-titulo"
-            name="titulo"
-            type="text"
-            bind:value={titulo}
-            required
-            aria-invalid={errorTituloBorrador ? 'true' : undefined}
-            aria-describedby={errorTituloBorrador ? 'editor-titulo-error' : undefined}
-          />
-          {#if errorTituloBorrador}
-            <p id="editor-titulo-error" class="mensaje-error" role="alert">
-              El título del borrador no puede quedar vacío.
-            </p>
-          {/if}
-        </div>
-
-        <div class="grupo-campo">
-          <label for="editor-categoria">Categoría (obligatorio)</label>
-          <select
-            bind:this={selectCategoriaBorrador}
-            id="editor-categoria"
-            name="categoria"
-            bind:value={categoriaId}
-            required
-            aria-invalid={errorCategoriaBorrador ? 'true' : undefined}
-            aria-describedby={errorCategoriaBorrador ? 'editor-categoria-error' : undefined}
+          <form
+            onsubmit={guardarDatosGenerales}
+            novalidate
+            aria-labelledby="subtitulo-datos-borrador"
           >
-            <option value="">Seleccione una categoría</option>
-            {#each categorias as cat (cat.id)}
-              <option value={String(cat.id)}>{cat.nombre}</option>
-            {/each}
-          </select>
-          {#if errorCategoriaBorrador}
-            <p id="editor-categoria-error" class="mensaje-error" role="alert">
-              Seleccione una categoría válida.
-            </p>
-          {/if}
-        </div>
+            <div class="grupo-campo">
+              <label for="editor-titulo">Título del tutorial (obligatorio)</label>
+              <input
+                bind:this={inputTituloBorrador}
+                id="editor-titulo"
+                name="titulo"
+                type="text"
+                bind:value={titulo}
+                required
+                aria-invalid={errorTituloBorrador ? 'true' : undefined}
+                aria-describedby={errorTituloBorrador ? 'editor-titulo-error' : undefined}
+              />
+              {#if errorTituloBorrador}
+                <p id="editor-titulo-error" class="mensaje-error" role="alert">
+                  El título del borrador no puede quedar vacío.
+                </p>
+              {/if}
+            </div>
 
-        <div class="grupo-campo">
-          <label for="editor-formato">Formato (obligatorio)</label>
-          <select id="editor-formato" name="formato" bind:value={formato} required>
-            <option value="paso-a-paso">Paso a paso</option>
-            <option value="video">Video</option>
-            <option value="interactivo">Interactivo</option>
-          </select>
-        </div>
-
-        <div class="grupo-campo">
-          <label for="editor-descripcion">Descripción o resumen (opcional)</label>
-          <textarea
-            id="editor-descripcion"
-            name="descripcion"
-            rows="3"
-            bind:value={descripcion}
-          ></textarea>
-        </div>
-
-        <button type="submit" disabled={guardandoDatos}>
-          {guardandoDatos ? 'Guardando datos...' : 'Guardar datos del borrador'}
-        </button>
-
-        {#if mensajeDatos}
-          <p role="status" class="mensaje-exito">{mensajeDatos}</p>
-        {/if}
-
-        {#if errorDatos}
-          <p role="alert" class="mensaje-error">{errorDatos}</p>
-        {/if}
-      </form>
-    </section>
-
-    <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-editor">
-      <h3 id="subtitulo-pasos-editor">2. Pasos del borrador ({pasos.length})</h3>
-
-      {#if mensajePaso}
-        <p role="status" class="mensaje-exito">{mensajePaso}</p>
-      {/if}
-
-      {#if errorPaso}
-        <p role="alert" class="mensaje-error">{errorPaso}</p>
-      {/if}
-
-      {#if pasos.length === 0}
-        <p class="bloque-estado">
-          Este borrador todavía no tiene pasos. Use el formulario de abajo para registrar al menos un paso antes de enviarlo a revisión.
-        </p>
-      {:else}
-        <ol class="lista-pasos">
-          {#each pasos as paso, idx (paso.id)}
-            <li class="item-paso">
-              <p class="paso-encabezado">
-                <strong>Paso {idx + 1}:</strong> {paso.instruccion}
-              </p>
-              <p class="texto-secundario url-ajustable">
-                Imagen: {paso.captura_url} · Posición ({Number(paso.posicion_x).toFixed(2)}, {Number(paso.posicion_y).toFixed(2)})
-                {#if paso.elemento_html} · Elemento: <code>{paso.elemento_html}</code>{/if}
-                {#if paso.texto_elemento} («{paso.texto_elemento}»){/if}
-              </p>
-
-              <div class="acciones-celda">
-                <button
-                  type="button"
-                  class="boton-secundario"
-                  disabled={procesandoPaso || idx === 0}
-                  aria-label={`Subir paso ${idx + 1}`}
-                  onclick={() => void moverPaso(idx, -1)}
+            <div class="fila-dos-columnas">
+              <div class="grupo-campo">
+                <label for="editor-categoria">Categoría (obligatorio)</label>
+                <select
+                  bind:this={selectCategoriaBorrador}
+                  id="editor-categoria"
+                  name="categoria"
+                  bind:value={categoriaId}
+                  required
+                  aria-invalid={errorCategoriaBorrador ? 'true' : undefined}
+                  aria-describedby={errorCategoriaBorrador ? 'editor-categoria-error' : undefined}
                 >
-                  Subir paso {idx + 1}
-                </button>
-
-                <button
-                  type="button"
-                  class="boton-secundario"
-                  disabled={procesandoPaso || idx === pasos.length - 1}
-                  aria-label={`Bajar paso ${idx + 1}`}
-                  onclick={() => void moverPaso(idx, 1)}
-                >
-                  Bajar paso {idx + 1}
-                </button>
-
-                <button
-                  type="button"
-                  class="boton-secundario"
-                  disabled={procesandoPaso}
-                  aria-label={`Editar paso ${idx + 1}`}
-                  onclick={() => iniciarEdicionPaso(paso)}
-                >
-                  Editar paso {idx + 1}
-                </button>
-
-                <button
-                  type="button"
-                  class="boton-peligro"
-                  disabled={procesandoPaso}
-                  aria-label={`Eliminar paso ${idx + 1}`}
-                  onclick={() => void borrarPaso(paso)}
-                >
-                  Eliminar paso {idx + 1}
-                </button>
+                  <option value="">Seleccione una categoría</option>
+                  {#each categorias as cat (cat.id)}
+                    <option value={String(cat.id)}>{cat.nombre}</option>
+                  {/each}
+                </select>
+                {#if errorCategoriaBorrador}
+                  <p id="editor-categoria-error" class="mensaje-error" role="alert">
+                    Seleccione una categoría válida.
+                  </p>
+                {/if}
               </div>
-            </li>
-          {/each}
-        </ol>
-      {/if}
-    </section>
 
-    <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-form-paso">
-      <h3 id="subtitulo-form-paso">
-        {pasoEditandoId !== null
-          ? 'Editar paso seleccionado'
-          : 'Agregar nuevo paso al borrador'}
-      </h3>
+              <div class="grupo-campo">
+                <label for="editor-formato">Formato (obligatorio)</label>
+                <select id="editor-formato" name="formato" bind:value={formato} required>
+                  <option value="paso-a-paso">Paso a paso</option>
+                  <option value="video">Video</option>
+                  <option value="interactivo">Interactivo</option>
+                </select>
+              </div>
+            </div>
 
-      <form
-        onsubmit={guardarPaso}
-        oninput={actualizarValidacionPasoEnVivo}
-        novalidate
-        aria-labelledby="subtitulo-form-paso"
-      >
-        <div class="grupo-campo">
-          <label for="paso-instruccion">Instrucción del paso (obligatorio)</label>
-          <textarea
-            bind:this={textareaInstruccion}
-            id="paso-instruccion"
-            name="instruccion"
-            rows="3"
-            bind:value={instruccion}
-            required
-            aria-invalid={erroresPaso.instruccion ? 'true' : undefined}
-            aria-describedby={erroresPaso.instruccion ? 'paso-instruccion-error' : undefined}
-          ></textarea>
-          {#if erroresPaso.instruccion}
-            <p id="paso-instruccion-error" class="mensaje-error" role="alert">
-              {erroresPaso.instruccion}
-            </p>
-          {/if}
-        </div>
+            <div class="grupo-campo">
+              <label for="editor-descripcion">Descripción o resumen (opcional)</label>
+              <textarea
+                id="editor-descripcion"
+                name="descripcion"
+                rows="3"
+                bind:value={descripcion}
+              ></textarea>
+            </div>
 
-        <div class="grupo-campo">
-          <label for="paso-captura">Ruta o URL de la captura (obligatorio)</label>
-          <span id="paso-captura-ayuda" class="ayuda-campo">
-            Ejemplo local: <code>/icono-512.png</code> o una dirección <code>https://...</code>
-          </span>
-          <input
-            bind:this={inputCapturaUrl}
-            id="paso-captura"
-            name="captura_url"
-            type="text"
-            bind:value={capturaUrl}
-            autocorrect="off"
-            autocapitalize="none"
-            spellcheck="false"
-            required
-            aria-invalid={erroresPaso.captura_url ? 'true' : undefined}
-            aria-describedby={erroresPaso.captura_url
-              ? 'paso-captura-ayuda paso-captura-error'
-              : 'paso-captura-ayuda'}
-          />
-          {#if erroresPaso.captura_url}
-            <p id="paso-captura-error" class="mensaje-error" role="alert">
-              {erroresPaso.captura_url}
-            </p>
-          {/if}
-        </div>
+            <button type="submit" disabled={guardandoDatos}>
+              {guardandoDatos ? 'Guardando datos...' : 'Guardar datos del borrador'}
+            </button>
 
-        <div class="fila-dos-columnas">
-          <div class="grupo-campo">
-            <label for="paso-pos-x">Posición horizontal X entre 0 y 1 (obligatorio)</label>
-            <input
-              bind:this={inputPosX}
-              id="paso-pos-x"
-              name="posicion_x"
-              type="number"
-              min="0"
-              max="1"
-              step="0.01"
-              bind:value={posicionX}
-              required
-              aria-invalid={erroresPaso.posicion_x ? 'true' : undefined}
-              aria-describedby={erroresPaso.posicion_x ? 'paso-posx-error' : undefined}
-            />
-            {#if erroresPaso.posicion_x}
-              <p id="paso-posx-error" class="mensaje-error" role="alert">
-                {erroresPaso.posicion_x}
-              </p>
+            {#if mensajeDatos}
+              <p role="status" class="mensaje-exito">{mensajeDatos}</p>
             {/if}
-          </div>
 
-          <div class="grupo-campo">
-            <label for="paso-pos-y">Posición vertical Y entre 0 y 1 (obligatorio)</label>
-            <input
-              bind:this={inputPosY}
-              id="paso-pos-y"
-              name="posicion_y"
-              type="number"
-              min="0"
-              max="1"
-              step="0.01"
-              bind:value={posicionY}
-              required
-              aria-invalid={erroresPaso.posicion_y ? 'true' : undefined}
-              aria-describedby={erroresPaso.posicion_y ? 'paso-posy-error' : undefined}
-            />
-            {#if erroresPaso.posicion_y}
-              <p id="paso-posy-error" class="mensaje-error" role="alert">
-                {erroresPaso.posicion_y}
-              </p>
+            {#if errorDatos}
+              <p role="alert" class="mensaje-error">{errorDatos}</p>
             {/if}
-          </div>
-        </div>
+          </form>
+        </section>
 
-        <div class="fila-dos-columnas">
-          <div class="grupo-campo">
-            <label for="paso-elemento">Etiqueta HTML señalada (opcional)</label>
-            <input
-              id="paso-elemento"
-              name="elemento_html"
-              type="text"
-              bind:value={elementoHtml}
-              autocorrect="off"
-              autocapitalize="none"
-              spellcheck="false"
-            />
-          </div>
+        <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-editor">
+          <h2 id="subtitulo-pasos-editor" tabindex="-1">Pasos del borrador ({pasos.length})</h2>
 
-          <div class="grupo-campo">
-            <label for="paso-texto-elem">Texto visible del botón o control (opcional)</label>
-            <input
-              id="paso-texto-elem"
-              name="texto_elemento"
-              type="text"
-              bind:value={textoElemento}
-            />
-          </div>
-        </div>
-
-        <div class="grupo-campo">
-          <label for="paso-pagina">Dirección de la página del paso (opcional)</label>
-          <input
-            bind:this={inputPaginaUrl}
-            id="paso-pagina"
-            name="pagina_url"
-            type="text"
-            bind:value={paginaUrl}
-            autocorrect="off"
-            autocapitalize="none"
-            spellcheck="false"
-            aria-invalid={erroresPaso.pagina_url ? 'true' : undefined}
-            aria-describedby={erroresPaso.pagina_url ? 'paso-pagina-error' : undefined}
-          />
-          {#if erroresPaso.pagina_url}
-            <p id="paso-pagina-error" class="mensaje-error" role="alert">
-              {erroresPaso.pagina_url}
-            </p>
+          {#if mensajePaso}
+            <p role="status" class="mensaje-exito">{mensajePaso}</p>
           {/if}
-        </div>
 
-        <div class="acciones-celda">
-          <button type="submit" disabled={procesandoPaso}>
-            {procesandoPaso
-              ? 'Guardando paso...'
-              : pasoEditandoId !== null
-                ? 'Guardar cambios del paso'
-                : 'Agregar paso al borrador'}
+          {#if errorPaso}
+            <p role="alert" class="mensaje-error">{errorPaso}</p>
+          {/if}
+
+          {#if pasos.length === 0}
+            <p class="bloque-estado">
+              Este borrador todavía no tiene pasos. Use el formulario de abajo para registrar al menos un paso antes de enviarlo a revisión.
+            </p>
+          {:else}
+            <ol class="lista-pasos" role="list">
+              {#each pasos as paso, idx (paso.id)}
+                <li class="item-paso">
+                  <p class="paso-encabezado">
+                    <strong>Paso {idx + 1}:</strong> {paso.instruccion}
+                  </p>
+                  <p class="texto-secundario url-ajustable">
+                    Imagen: {paso.captura_url} · Posición ({Number(paso.posicion_x).toFixed(2)}, {Number(paso.posicion_y).toFixed(2)})
+                    {#if paso.elemento_html} · Elemento: <code>{paso.elemento_html}</code>{/if}
+                    {#if paso.texto_elemento} («{paso.texto_elemento}»){/if}
+                  </p>
+
+                  <div class="acciones-celda">
+                    <button
+                      type="button"
+                      class="boton-secundario"
+                      disabled={procesandoPaso || idx === 0}
+                      aria-label={`Subir paso ${idx + 1}`}
+                      onclick={() => void moverPaso(idx, -1)}
+                    >
+                      Subir paso {idx + 1}
+                    </button>
+
+                    <button
+                      type="button"
+                      class="boton-secundario"
+                      disabled={procesandoPaso || idx === pasos.length - 1}
+                      aria-label={`Bajar paso ${idx + 1}`}
+                      onclick={() => void moverPaso(idx, 1)}
+                    >
+                      Bajar paso {idx + 1}
+                    </button>
+
+                    <button
+                      type="button"
+                      class="boton-secundario"
+                      disabled={procesandoPaso}
+                      aria-label={`Editar paso ${idx + 1}`}
+                      onclick={() => iniciarEdicionPaso(paso)}
+                    >
+                      Editar paso {idx + 1}
+                    </button>
+
+                    <button
+                      type="button"
+                      class="boton-peligro"
+                      disabled={procesandoPaso}
+                      aria-label={`Eliminar paso ${idx + 1}`}
+                      onclick={() => void borrarPaso(paso)}
+                    >
+                      Eliminar paso {idx + 1}
+                    </button>
+                  </div>
+                </li>
+              {/each}
+            </ol>
+          {/if}
+        </section>
+
+        <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-form-paso">
+          <h2 id="subtitulo-form-paso" tabindex="-1">
+            {pasoEditandoId !== null
+              ? 'Editar paso seleccionado'
+              : 'Agregar nuevo paso al borrador'}
+          </h2>
+
+          <form
+            onsubmit={guardarPaso}
+            oninput={actualizarValidacionPasoEnVivo}
+            novalidate
+            aria-labelledby="subtitulo-form-paso"
+          >
+            <div class="grupo-campo">
+              <label for="paso-instruccion">Instrucción del paso (obligatorio)</label>
+              <textarea
+                bind:this={textareaInstruccion}
+                id="paso-instruccion"
+                name="instruccion"
+                rows="3"
+                bind:value={instruccion}
+                required
+                aria-invalid={erroresPaso.instruccion ? 'true' : undefined}
+                aria-describedby={erroresPaso.instruccion ? 'paso-instruccion-error' : undefined}
+              ></textarea>
+              {#if erroresPaso.instruccion}
+                <p id="paso-instruccion-error" class="mensaje-error" role="alert">
+                  {erroresPaso.instruccion}
+                </p>
+              {/if}
+            </div>
+
+            <div class="grupo-campo">
+              <label for="paso-captura">Ruta o URL de la captura (obligatorio)</label>
+              <span id="paso-captura-ayuda" class="ayuda-campo">
+                Ejemplo local: <code>/icono-512.png</code> o una dirección <code>https://...</code>
+              </span>
+              <input
+                bind:this={inputCapturaUrl}
+                id="paso-captura"
+                name="captura_url"
+                type="text"
+                bind:value={capturaUrl}
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                required
+                aria-invalid={erroresPaso.captura_url ? 'true' : undefined}
+                aria-describedby={erroresPaso.captura_url
+                  ? 'paso-captura-ayuda paso-captura-error'
+                  : 'paso-captura-ayuda'}
+              />
+              {#if erroresPaso.captura_url}
+                <p id="paso-captura-error" class="mensaje-error" role="alert">
+                  {erroresPaso.captura_url}
+                </p>
+              {/if}
+            </div>
+
+            <div class="fila-dos-columnas">
+              <div class="grupo-campo">
+                <label for="paso-pos-x">Posición horizontal X entre 0 y 1 (obligatorio)</label>
+                <input
+                  bind:this={inputPosX}
+                  id="paso-pos-x"
+                  name="posicion_x"
+                  type="number"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  bind:value={posicionX}
+                  required
+                  aria-invalid={erroresPaso.posicion_x ? 'true' : undefined}
+                  aria-describedby={erroresPaso.posicion_x ? 'paso-posx-error' : undefined}
+                />
+                {#if erroresPaso.posicion_x}
+                  <p id="paso-posx-error" class="mensaje-error" role="alert">
+                    {erroresPaso.posicion_x}
+                  </p>
+                {/if}
+              </div>
+
+              <div class="grupo-campo">
+                <label for="paso-pos-y">Posición vertical Y entre 0 y 1 (obligatorio)</label>
+                <input
+                  bind:this={inputPosY}
+                  id="paso-pos-y"
+                  name="posicion_y"
+                  type="number"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  bind:value={posicionY}
+                  required
+                  aria-invalid={erroresPaso.posicion_y ? 'true' : undefined}
+                  aria-describedby={erroresPaso.posicion_y ? 'paso-posy-error' : undefined}
+                />
+                {#if erroresPaso.posicion_y}
+                  <p id="paso-posy-error" class="mensaje-error" role="alert">
+                    {erroresPaso.posicion_y}
+                  </p>
+                {/if}
+              </div>
+            </div>
+
+            <div class="fila-dos-columnas">
+              <div class="grupo-campo">
+                <label for="paso-elemento">Etiqueta HTML señalada (opcional)</label>
+                <input
+                  id="paso-elemento"
+                  name="elemento_html"
+                  type="text"
+                  bind:value={elementoHtml}
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                />
+              </div>
+
+              <div class="grupo-campo">
+                <label for="paso-texto-elem">Texto visible del botón o control (opcional)</label>
+                <input
+                  id="paso-texto-elem"
+                  name="texto_elemento"
+                  type="text"
+                  bind:value={textoElemento}
+                />
+              </div>
+            </div>
+
+            <div class="grupo-campo">
+              <label for="paso-pagina">Dirección de la página del paso (opcional)</label>
+              <input
+                bind:this={inputPaginaUrl}
+                id="paso-pagina"
+                name="pagina_url"
+                type="text"
+                bind:value={paginaUrl}
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                aria-invalid={erroresPaso.pagina_url ? 'true' : undefined}
+                aria-describedby={erroresPaso.pagina_url ? 'paso-pagina-error' : undefined}
+              />
+              {#if erroresPaso.pagina_url}
+                <p id="paso-pagina-error" class="mensaje-error" role="alert">
+                  {erroresPaso.pagina_url}
+                </p>
+              {/if}
+            </div>
+
+            <div class="acciones-celda">
+              <button type="submit" disabled={procesandoPaso}>
+                {procesandoPaso
+                  ? 'Guardando paso...'
+                  : pasoEditandoId !== null
+                    ? 'Guardar cambios del paso'
+                    : 'Agregar paso al borrador'}
+              </button>
+
+              {#if pasoEditandoId !== null}
+                <button
+                  type="button"
+                  class="boton-secundario"
+                  disabled={procesandoPaso}
+                  onclick={limpiarFormularioPaso}
+                >
+                  Cancelar edición de paso
+                </button>
+              {/if}
+            </div>
+          </form>
+        </section>
+
+        <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-enviar-revision">
+          <h2 id="subtitulo-enviar-revision" tabindex="-1">Enviar a revisión</h2>
+          <p class="texto-secundario">
+            Cuando el borrador tenga título, categoría y al menos un paso completo, puede enviarlo a la Bandeja de revisión. Al enviarlo, la edición quedará bloqueada hasta recibir el dictamen de un Revisor.
+          </p>
+
+          <button
+            type="button"
+            disabled={enviandoRevision}
+            onclick={() => void enviarARevision()}
+          >
+            {enviandoRevision
+              ? 'Enviando a revisión...'
+              : 'Enviar tutorial a revisión'}
           </button>
 
-          {#if pasoEditandoId !== null}
-            <button
-              type="button"
-              class="boton-secundario"
-              disabled={procesandoPaso}
-              onclick={limpiarFormularioPaso}
-            >
-              Cancelar edición de paso
-            </button>
+          {#if errorEnvio}
+            <p role="alert" class="mensaje-error">{errorEnvio}</p>
           {/if}
-        </div>
-      </form>
-    </section>
-
-    <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-enviar-revision">
-      <h3 id="subtitulo-enviar-revision">3. Enviar tutorial a revisión docente</h3>
-      <p class="texto-secundario">
-        Cuando el borrador tenga título, categoría y al menos un paso completo, puede enviarlo a la Bandeja de revisión. Al enviarlo, la edición quedará bloqueada hasta recibir el dictamen de un Revisor.
-      </p>
-
-      <button
-        type="button"
-        disabled={enviandoRevision}
-        onclick={() => void enviarARevision()}
-      >
-        {enviandoRevision
-          ? 'Enviando a revisión...'
-          : 'Enviar tutorial a revisión'}
-      </button>
-
-      {#if errorEnvio}
-        <p role="alert" class="mensaje-error">{errorEnvio}</p>
-      {/if}
-    </section>
+        </section>
+      </div>
+    </div>
   {/if}
 </section>

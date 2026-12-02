@@ -6,11 +6,12 @@
   import DetalleTutorial from "./DetalleTutorial.svelte";
   import EditorTutorial from "./EditorTutorial.svelte";
   import Formulario from "./Formulario.svelte";
+  import FichaTutorial from "./FichaTutorial.svelte";
   import Listado from "./Listado.svelte";
-  import RevisionTutorial from "./RevisionTutorial.svelte";
-
+  import PagoDemo from "./PagoDemo.svelte";
   import Privacidad from "./Privacidad.svelte";
   import Registro from "./Registro.svelte";
+  import RevisionTutorial from "./RevisionTutorial.svelte";
 
   import { traducirErrorUsuario, traducirRespuestaHttp } from "./errores";
   import { supabase } from "./supabase";
@@ -44,7 +45,9 @@
   let tutoriales = $state<TutorialConCategoria[]>([]);
   let filtro = $state<FiltroTutorial>("todos");
 
-  let ruta = $state(window.location.hash || "#/");
+  const retornoRegistro = new URL(window.location.href).searchParams.get("confirmacion") === "registro";
+  let ruta = $state(retornoRegistro ? "#/acceso" : window.location.hash || "#/inicio");
+  let errorConfirmacionRegistro = $state(false);
   let encabezadoPrincipal = $state<HTMLHeadingElement | null>(null);
   let navegacionInicial = true;
 
@@ -80,16 +83,24 @@
 
   // Actualizar el título del documento en cada transición SPA (WCAG 2.4.2).
   let tituloVista = $derived.by(() => {
-    if (ruta === "#/" || ruta === "") return "Mis tutoriales | TutorHub";
+    if (ruta === "#/inicio") return "Inicio | TutorHub";
+    if (ruta === "#/") return "Biblioteca | TutorHub";
     if (ruta === "#/nuevo") return "Nuevo tutorial | TutorHub";
+    if (ruta === "#/pago") return "Pago de prueba | TutorHub";
     if (ruta === "#/acceso") return "Acceso | TutorHub";
+    if (ruta === "#/registro") return "Crear cuenta | TutorHub";
+    if (ruta === "#/privacidad") return "Aviso de privacidad | TutorHub";
     if (ruta === "#/revisiones") return "Bandeja de revisión | TutorHub";
     if (idTutorialDetalle !== null) return "Detalle del tutorial | TutorHub";
     if (idTutorialEditor !== null) return "Editor de tutorial | TutorHub";
     if (idTutorialRevision !== null) return "Revisión del tutorial | TutorHub";
-    if (ruta === "#/registro") return "Crear cuenta | TutorHub";
-    if (ruta === "#/privacidad") return "Aviso de privacidad | TutorHub";
     return "Página no encontrada | TutorHub";
+  });
+
+  let tituloPrincipal = $derived.by(() => {
+    if (ruta === "#/inicio") return "Aprende, crea y comparte tutoriales";
+    if (ruta === "#/acceso") return "Acceso a TutorHub";
+    return tituloVista.split(" | ")[0];
   });
 
   $effect(() => {
@@ -195,6 +206,15 @@
 
   onMount(() => {
     filtro = leerFiltro();
+    if (retornoRegistro) {
+      void supabase.auth.initialize().then(({ error }) => {
+        errorConfirmacionRegistro = Boolean(error);
+        const acceso = new URL(window.location.pathname, window.location.origin);
+        acceso.hash = "/acceso";
+        window.history.replaceState(window.history.state, "", acceso);
+        ruta = acceso.hash;
+      });
+    }
     const { data: { subscription } } = supabase.auth.onAuthStateChange((evento, actual) => {
       const uid = actual?.user.id ?? null;
       sesion.actual = actual;
@@ -298,7 +318,7 @@
 <svelte:window
   onpageshow={(evento) => { if (evento.persisted) window.location.reload(); }}
   onhashchange={() => {
-    ruta = window.location.hash || "#/";
+    ruta = window.location.hash || "#/inicio";
     if (!navegacionInicial) {
       setTimeout(() => encabezadoPrincipal?.focus(), 0);
     }
@@ -315,10 +335,11 @@
   </a>
 
   <div class="cabecera-interior">
-    <a class="marca-sitio" href="#/">TutorHub</a>
+    <a class="marca-sitio" href="#/inicio">TutorHub</a>
 
     <nav aria-label="Principal" class="nav-principal">
       <ul class="lista-nav" role="list">
+        <li><a href="#/inicio" aria-current={ruta === "#/inicio" ? "page" : undefined}>Inicio</a></li>
         <li>
           <a
             href="#/"
@@ -326,7 +347,7 @@
               ? "page"
               : undefined}
           >
-            Mis tutoriales
+            Biblioteca
           </a>
         </li>
         <li>
@@ -347,6 +368,7 @@
             Bandeja de revisión
           </a>
         </li>
+        <li><a href="#/pago" aria-current={ruta === "#/pago" ? "page" : undefined}>Pago de prueba</a></li>
         <li>
           <a
             href="#/acceso"
@@ -362,9 +384,9 @@
   </div>
 </header>
 
-<main id="contenido-principal">
+<main id="contenido-principal" class:portada={ruta === "#/inicio"} class:pagina-acceso={ruta === "#/acceso" || ruta === "#/registro"} class:pagina-lectura={idTutorialDetalle !== null || idTutorialRevision !== null} class:pagina-creacion={ruta === "#/nuevo" || idTutorialEditor !== null}>
   <h1 id="titulo-principal" tabindex="-1" bind:this={encabezadoPrincipal}>
-    TutorHub
+    {tituloPrincipal}
   </h1>
 
   {#if sesion.aviso}
@@ -380,15 +402,40 @@
   {/if}
 
   {#key identidad}
-  {#if sesion.cargando}
+  {#if ruta === "#/privacidad"}
+    <Privacidad />
+  {:else if sesion.cargando}
     <p role="status">Comprobando la sesión de TutorHub...</p>
+  {:else if ruta === "#/inicio"}
+    <div class="intro-acciones">
+      <p>Encuentra una guía paso a paso o comparte lo que sabes creando tu propio tutorial.</p>
+      <a class="enlace-boton" href="#/">Explorar biblioteca</a>
+      <a href={sesion.actual ? "#/nuevo" : "#/acceso"}>Crear un tutorial</a>
+    </div>
+    <section aria-labelledby="recientes">
+      <h2 id="recientes">Tutoriales publicados recientemente</h2>
+      {#if cargando}<p role="status">Cargando tutoriales…</p>
+      {:else if error}<p role="alert">{error}</p><button onclick={() => void cargarTutoriales()}>Reintentar carga</button>
+      {:else}
+        {#if fechaCopia}<p role="status">Copia guardada el {formatearFechaCopia(fechaCopia)}</p>{/if}
+        <div class="fichas">{#each tutoriales.filter(t => t.estado === "publicado").slice(0, 3) as tutorial (tutorial.id)}
+          <FichaTutorial {tutorial} />
+        {:else}<p>Todavía no hay tutoriales publicados.</p>{/each}</div>
+      {/if}
+    </section>
+  {:else if ruta === "#/pago"}
+    <PagoDemo />
   {:else if ruta === "#/acceso"}
+    {#if errorConfirmacionRegistro}
+      <p role="alert" class="mensaje-error">
+        El enlace de confirmación no pudo validarse. Si ya confirmaste tu correo, inicia sesión.
+      </p>
+    {/if}
     <Autenticacion />
+
   {:else if ruta === "#/registro"}
     <Registro />
 
-  {:else if ruta === "#/privacidad"}
-    <Privacidad />
   {:else if ruta === "#/nuevo"}
     <Formulario
       onTutorialCreado={() => void cargarTutoriales()}
@@ -459,7 +506,5 @@
 </main>
 
 <footer class="pie-sitio">
-  <p>
-    TutorHub · <a href="#/privacidad">Aviso de privacidad</a>
-  </p>
+  <a href="#/privacidad">Aviso de privacidad</a>
 </footer>
