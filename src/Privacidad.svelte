@@ -47,10 +47,10 @@
   <article aria-labelledby="priv-ia">
     <h2 id="priv-ia">Inteligencia artificial</h2>
     <p>
-      <strong>Estado actual:</strong> la aplicación principal <strong>no</strong> envía datos personales ni contenido de sus tutoriales a modelos de inteligencia artificial.
+      En la vista <strong>Nuevo tutorial</strong> existe un asistente opcional de redacción. <strong>Qué texto se envía:</strong> únicamente la idea breve que usted escribe en el campo del asistente; no se envían su correo, contraseña, datos de cuenta ni el contenido de otros tutoriales.
     </p>
     <p>
-      <strong>Pendiente de incorporación:</strong> se prevé incorporar un asistente opcional de apoyo para redactar borradores de tutoriales a través de una función de servidor en Supabase. Cuando esté disponible, solo procesará el texto que el usuario decida enviar explícitamente y requerirá confirmación manual antes de guardar cambios.
+      <strong>Con qué finalidad y en qué momento:</strong> el texto se envía a Google Gemini a través de una función de servidor en Supabase (<em>Edge Function</em>) <strong>únicamente</strong> cuando usted pulsa el botón <strong>Generar sugerencia</strong>, con el solo fin de proponer un título y una descripción inicial. La propuesta no se guarda de forma automática: usted decide si la aplica, la edita o la descarta, y el tutorial solo se registra en Supabase cuando confirma el formulario.
     </p>
   </article>
 
@@ -67,5 +67,4 @@
       <a href={`mailto:${CORREO_CONTACTO}`}>{CORREO_CONTACTO}</a>
     </p>
   </article>
-
 </section>
