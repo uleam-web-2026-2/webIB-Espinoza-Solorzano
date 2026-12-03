@@ -47,6 +47,8 @@
   let cargando = $state(true);
   let error = $state('');
   let errorHistorial = $state('');
+  let cargandoHistorial = $state(false);
+  let encabezadoPasos = $state<HTMLHeadingElement>();
 
   let puedeVerRevisiones = $derived(
     Boolean(
@@ -106,11 +108,14 @@
   }
 
   async function cargarHistorial(): Promise<void> {
+    cargandoHistorial = true;
+    errorHistorial = '';
     try {
       revisiones = await listarRevisionesTutorial(idTutorial);
-      errorHistorial = '';
     } catch (err) {
       errorHistorial = traducirErrorUsuario(err, 'No se pudo consultar el historial de revisiones.');
+    } finally {
+      cargandoHistorial = false;
     }
   }
 
@@ -123,12 +128,10 @@
 
     try {
       const encontrado = await obtenerPaquetePorTutorial(tutorial.id);
+      pedidoInicial = encontrado && sesion.actual
+        ? await obtenerPedidoPropioPaquete(encontrado.id).catch(() => null)
+        : null;
       paquete = encontrado;
-      if (encontrado && sesion.actual) {
-        pedidoInicial = await obtenerPedidoPropioPaquete(encontrado.id).catch(() => null);
-      } else {
-        pedidoInicial = null;
-      }
     } catch {
       paquete = null;
       pedidoInicial = null;
@@ -147,8 +150,8 @@
       tutorial = contenido.tutorial;
       pasos = contenido.pasos;
       fechaCopia = contenido.fecha;
-      if (puedeVerRevisiones && !fechaCopia) await cargarHistorial();
-      await cargarPaquete();
+      if (puedeVerRevisiones && !fechaCopia) void cargarHistorial();
+      void cargarPaquete();
     } catch (err) {
       error = traducirErrorUsuario(err, 'No se pudo cargar el detalle del tutorial. Inténtelo nuevamente.');
     } finally {
@@ -163,8 +166,6 @@
 
 <section class="detalle-tutorial" aria-labelledby="titulo-principal">
   <div class="barra-acciones-vista">
-
-
     <div class="acciones-celda">
       <button type="button" class="boton-secundario" onclick={onVolver}>
         Volver al listado
@@ -232,10 +233,15 @@
         </div>
 
       </dl>
+      {#if pasos.length > 0}
+        <button type="button" class="boton-secundario acceso-pasos" onclick={() => encabezadoPasos?.focus()}>
+          Ir a los pasos
+        </button>
+      {/if}
     </article>
 
     <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-detalle">
-      <h2 id="subtitulo-pasos-detalle">Pasos del tutorial ({pasos.length})</h2>
+      <h2 id="subtitulo-pasos-detalle" tabindex="-1" bind:this={encabezadoPasos}>Pasos del tutorial</h2>
 
       {#if pasos.length === 0}
         <div class="bloque-estado">
@@ -264,7 +270,9 @@
     {#if puedeVerRevisiones && !fechaCopia}
       <section class="bloque-seccion" aria-labelledby="subtitulo-historial-rev">
         <h2 id="subtitulo-historial-rev">Historial de revisiones</h2>
-        {#if errorHistorial}
+        {#if cargandoHistorial}
+          <p role="status">Cargando historial de revisiones…</p>
+        {:else if errorHistorial}
           <p role="alert" class="mensaje-error">{errorHistorial}</p>
           <button type="button" onclick={() => void cargarHistorial()}>Reintentar historial</button>
         {:else if revisiones.length === 0}

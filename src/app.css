@@ -554,26 +554,48 @@ main { padding-block: clamp(1.5rem, 4vw, 3rem); }
 .intro-acciones .enlace-boton { background: #50348b; color: white; margin: 0 .8rem .5rem 0; }
 .fichas {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: clamp(.8rem, 2vw, 1.25rem);
 }
 .ficha-tutorial {
-  background: #faf9fd;
+  background: #fff;
   border: 1px solid #dcd7e6;
-  border-block-start: .25rem solid #79609d;
-  border-radius: .5rem;
-  padding: clamp(1rem, 2vw, 1.6rem);
+  border-radius: .85rem;
+  padding: clamp(1rem, 2vw, 1.45rem);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   overflow-wrap: anywhere;
 }
-.ficha-tutorial h3 { color: #292044; line-height: 1.3; font-size: 1.3rem; }
+.ficha-tutorial h3 { color: #292044; line-height: 1.28; font-size: 1.3rem; margin-block-start: .35rem; }
 .ficha-tutorial p { margin: 0 0 .7rem; }
 .ficha-meta { font-size: .875rem; font-weight: 600; color: #5f477b; }
-.ficha-tutorial a { color: #49317c; font-weight: 650; margin-block-start: auto; padding-block: .6rem; }
-.buscador-biblioteca { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: end; }
-.buscador-biblioteca > div { flex: 1 1 14rem; min-width: 0; }
+.ficha-tutorial .ficha-meta span { font-weight: 400; }
+.ficha-tutorial .ficha-accion {
+  align-items: center;
+  display: inline-flex;
+  gap: .65rem;
+  color: #49317c;
+  font-weight: 700;
+  margin-block-start: auto;
+  min-block-size: 2.75rem;
+  padding-block: .45rem;
+}
+.buscador-biblioteca {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  align-items: end;
+  padding: clamp(.8rem, 2vw, 1.15rem);
+  border: 1px solid #ded6ea;
+  border-radius: .75rem;
+  background: #f7f4fc;
+}
+.buscador-biblioteca > div { min-width: 0; margin: 0; }
+.campo-busqueda { flex: 3 1 16rem; }
+.buscador-biblioteca .filtro-barra { flex: 1 1 12rem; }
+.entrada-busqueda { display: flex; align-items: stretch; gap: .45rem; }
+.entrada-busqueda input { flex: 1; min-inline-size: 0; }
 .conteo-resultados { font-weight: 600; }
 
 /* Lectura del tutorial y acceso a la cuenta */
@@ -597,6 +619,7 @@ main { padding-block: clamp(1.5rem, 4vw, 3rem); }
   color: #292044;
 }
 .descripcion-lectura { max-inline-size: 68ch; }
+.acceso-pasos { margin-block-start: .85rem; }
 :is(.detalle-tutorial, .revision-tutorial) .lista-metadatos {
   margin-block-start: 1.25rem;
   padding-block-start: 1rem;
@@ -826,21 +849,33 @@ button.marco-editable,
 }
 
 .barra-visor-pasos {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  background: #f7f4fc;
-  border: 1px solid #ded6ea;
-  border-radius: 0.55rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .75rem 1.25rem;
+  margin-block-end: 1rem;
 }
 
 .indicador-paso {
   margin: 0;
   font-weight: 700;
-  color: #292044;
+  color: #5f477b;
+}
+
+.lectura-paso .paso-encabezado { margin: .3rem 0 0; }
+.navegacion-pasos button[aria-disabled="true"] {
+  background: #f1edf5;
+  border-color: #ded6ea;
+  color: #5b5267;
+  cursor: default;
+}
+.referencias-paso { margin-block-start: .9rem; }
+.referencias-paso summary { cursor: pointer; color: #49317c; font-weight: 600; padding-block: .45rem; }
+.referencias-paso summary:focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
+
+@media (max-width: 38rem) {
+  .barra-visor-pasos { grid-template-columns: minmax(0, 1fr); }
+  .navegacion-pasos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .visor-paso-tarjeta {

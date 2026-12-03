@@ -48,6 +48,7 @@
   // 1. ESTADO DE LA APLICACIÓN Y ENRUTADOR POR HASH
   let tutoriales = $state<TutorialConCategoria[]>([]);
   let filtro = $state<FiltroTutorial>("todos");
+  let busquedaBiblioteca = $state("");
 
   const retornoRegistro = new URL(window.location.href).searchParams.get("confirmacion") === "registro";
   let ruta = $state(retornoRegistro ? "#/acceso" : window.location.hash || "#/inicio");
@@ -504,6 +505,7 @@
     <Listado
       {tutoriales}
       {filtro}
+      bind:busqueda={busquedaBiblioteca}
       {cargando}
       {error}
       {cambiandoId}
