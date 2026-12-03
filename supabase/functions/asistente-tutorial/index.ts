@@ -31,6 +31,52 @@ function responderJson(cuerpo: unknown, status = 200): Response {
   });
 }
 
+async function verificarCuentaCreadora(req: Request): Promise<Response | null> {
+  const token = /^Bearer\s+(\S+)$/i.exec(req.headers.get('Authorization') ?? '')?.[1];
+  const pedirSesion = () => responderJson(
+    { error: 'Inicia sesión para usar el asistente de IA.' }, 401
+  );
+  if (!token) return pedirSesion();
+
+  try {
+    const url = Deno.env.get('SUPABASE_URL');
+    const claves = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') ?? '{}');
+    const apikey = claves?.default || Deno.env.get('SUPABASE_ANON_KEY');
+    if (!url || typeof apikey !== 'string' || !apikey) {
+      return responderJson({ error: 'No se pudo comprobar la sesión del asistente.' }, 503);
+    }
+
+    const opciones = {
+      headers: { apikey, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000),
+    };
+    const identidad = await fetch(new URL('/auth/v1/user', url), opciones);
+    if (identidad.status === 401 || identidad.status === 403) return pedirSesion();
+    if (!identidad.ok) {
+      return responderJson({ error: 'No se pudo comprobar la sesión del asistente.' }, 503);
+    }
+    const usuario = await identidad.json() as { id?: string };
+    if (typeof usuario.id !== 'string' || !usuario.id) return pedirSesion();
+
+    // La misma sesión consulta su perfil bajo las políticas de usuarios de TutorHub.
+    const perfilUrl = new URL('/rest/v1/usuarios', url);
+    perfilUrl.searchParams.set('select', 'rol');
+    perfilUrl.searchParams.set('auth_user_id', `eq.${usuario.id}`);
+    const respuesta = await fetch(perfilUrl, opciones);
+    if (respuesta.status === 401) return pedirSesion();
+    if (!respuesta.ok) {
+      return responderJson({ error: 'No se pudo comprobar el rol de la cuenta.' }, 503);
+    }
+    const perfiles = await respuesta.json();
+    if (!Array.isArray(perfiles) || perfiles.length !== 1 || perfiles[0]?.rol !== 'Creador') {
+      return responderJson({ error: 'El asistente está disponible para cuentas con rol Creador.' }, 403);
+    }
+    return null;
+  } catch {
+    return responderJson({ error: 'No se pudo comprobar la sesión del asistente.' }, 503);
+  }
+}
+
 function extraerSugerencia(texto: string): RespuestaSugerencia | null {
   const limpio = texto
     .trim()
@@ -68,6 +114,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
       405
     );
   }
+
+  const denegada = await verificarCuentaCreadora(req);
+  if (denegada) return denegada;
 
   let cuerpo: unknown;
   try {

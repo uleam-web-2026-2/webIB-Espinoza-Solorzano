@@ -68,11 +68,14 @@ export async function solicitarSugerenciaTutorial(
   const {
     data: { session },
   } = await supabase.auth.getSession();
+  if (!session?.access_token) {
+    throw new Error('Inicia sesión para usar el asistente de IA.');
+  }
 
   const encabezados: Record<string, string> = {
     apikey: clavePublica,
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${session?.access_token ?? clavePublica}`,
+    Authorization: `Bearer ${session.access_token}`,
   };
 
   let respuesta: Response;
