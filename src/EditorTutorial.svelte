@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
+  import { actualizarBorradorOffline, leerBorradorOffline, type BorradorOffline } from './borradorOffline';
   import { subirCapturaPaso } from './capturas';
   import { traducirErrorUsuario } from './errores';
   import { mostrarFormato, nombreEstado } from './estado';
@@ -19,6 +20,7 @@
     enviarTutorialRevision,
     listarCategorias,
     obtenerTutorialPorId,
+    sincronizarBorradorOffline,
   } from './tutoriales';
   import type {
     Categoria,
@@ -36,10 +38,19 @@
     onTutorialActualizado?: () => void;
   } = $props();
 
-  let tutorial = $state<TutorialConCategoria | null>(null);
-  let categorias = $state<Categoria[]>([]);
-  let pasos = $state<PasoTutorial[]>([]);
-  let revisiones = $state<Revision[]>([]);
+  let tutorial = $state.raw<TutorialConCategoria | null>(null);
+  let categorias = $state.raw<Categoria[]>([]);
+  let pasos = $state.raw<PasoTutorial[]>([]);
+  let revisiones = $state.raw<Revision[]>([]);
+  let cuentaEditor = $state<string | null>(null);
+  let sinConexion = $state(!navigator.onLine);
+  let desdeCopia = $state(false);
+  let pendiente = $state(false);
+  let sincronizando = $state(false);
+  let conflicto = $state(false);
+  let avisoSincronizacion = $state('');
+  let cargaEditor = 0;
+  let modoLocal = $derived(sinConexion || desdeCopia || pendiente);
 
   let cargando = $state(true);
   let errorCarga = $state('');
@@ -97,6 +108,7 @@
   }
 
   onDestroy(() => {
+    cargaEditor++;
     limpiarVistaPrevia();
   });
 
@@ -132,8 +144,9 @@
   let esAutorCreador = $derived(
     Boolean(
       tutorial &&
-        sesion.perfil?.rol === 'Creador' &&
-        sesion.perfil.id === tutorial.autor_id
+        cuentaEditor === sesion.actual?.user.id &&
+        ((sesion.perfil?.rol === 'Creador' && sesion.perfil.id === tutorial.autor_id) ||
+          (desdeCopia && sesion.perfil === null))
     )
   );
 
@@ -148,16 +161,204 @@
     descripcion = item.descripcion ?? '';
   }
 
+  function mostrarCopia(copia: BorradorOffline): void {
+    tutorial = copia.tutorial;
+    categorias = copia.categorias;
+    pasos = copia.pasos;
+    revisiones = copia.revisiones;
+    pendiente = copia.pendiente;
+    sincronizarFormularioTutorial(copia.tutorial);
+  }
+
+  async function guardarBase(recargar = false): Promise<void> {
+    if (!tutorial || !cuentaEditor || !puedeEditar || modoLocal) return;
+    const cuenta = cuentaEditor;
+    const id = tutorial.id;
+    // El guardado en línea también funciona si IndexedDB está deshabilitado.
+    try {
+      const vigente = recargar ? await obtenerTutorialPorId(id) : tutorial;
+      if (!vigente || vigente.estado !== 'borrador' || vigente.autor_id !== sesion.perfil?.id ||
+          cuenta !== sesion.actual?.user.id || id !== tutorial?.id) return;
+      const pasosVigentes = recargar ? await listarPasosTutorial(id) : pasos;
+      if (cuenta !== sesion.actual?.user.id || id !== tutorial?.id) return;
+      tutorial = vigente;
+      pasos = pasosVigentes;
+      const base = { tutorial: vigente, categorias, pasos: pasosVigentes, revisiones, pendiente: false };
+      await actualizarBorradorOffline(cuenta, id, (actual) => actual?.pendiente ? actual : base);
+    } catch { /* Una consulta o un guardado local fallido no revierte la edición en línea. */ }
+  }
+
+  async function guardarCambioLocal(
+    actualizar: (actual: BorradorOffline) => BorradorOffline,
+  ): Promise<boolean> {
+    const cuenta = cuentaEditor;
+    const ciclo = cargaEditor;
+    const borrador = tutorial;
+    if (!cuenta || !borrador || !puedeEditar || sincronizando) return false;
+    const base = { tutorial: borrador, categorias, pasos, revisiones, pendiente: false };
+    const copia = await actualizarBorradorOffline(cuenta, borrador.id, (actual) => ({
+      ...actualizar(actual ?? base),
+      operacion: crypto.randomUUID(),
+    }));
+    if (ciclo !== cargaEditor || cuenta !== sesion.actual?.user.id) return false;
+    desdeCopia = true;
+    tutorial = copia.tutorial;
+    pasos = copia.pasos;
+    pendiente = copia.pendiente;
+    return true;
+  }
+
+  async function sincronizarPendientes(): Promise<void> {
+    const cuenta = cuentaEditor;
+    const id = tutorial?.id;
+    const ciclo = cargaEditor;
+    if (!cuenta || id === undefined || cuenta !== sesion.actual?.user.id ||
+        !puedeEditar || !pendiente || sincronizando || guardandoDatos || procesandoPaso ||
+        conflicto || !navigator.onLine) return;
+
+    sincronizando = true;
+    avisoSincronizacion = '';
+    try {
+      const copia = await actualizarBorradorOffline(cuenta, id, (actual) => {
+        if (!actual) throw new Error('El borrador local ya no está disponible.');
+        return actual.pendiente && !actual.operacion
+          ? { ...actual, operacion: crypto.randomUUID() }
+          : actual;
+      });
+      if (ciclo !== cargaEditor || cuenta !== sesion.actual?.user.id) return;
+      if (!copia.pendiente || !copia.operacion) {
+        mostrarCopia(copia);
+        desdeCopia = false;
+        return;
+      }
+      const resultado = await sincronizarBorradorOffline(copia.tutorial, copia.pasos, copia.operacion);
+      if (resultado.estado === 'conflicto') {
+        if (ciclo === cargaEditor) conflicto = true;
+        return;
+      }
+      const aplicada = await actualizarBorradorOffline(cuenta, id, (actual) => {
+        if (actual && actual.operacion !== copia.operacion) return actual;
+        const { operacion: _operacion, ...guardada } = copia;
+        return {
+          ...guardada,
+          tutorial: { ...resultado.tutorial, categorias: copia.tutorial.categorias },
+          pasos: resultado.pasos,
+          pendiente: false,
+        };
+      });
+      if (ciclo !== cargaEditor || cuenta !== sesion.actual?.user.id) return;
+      if (!aplicada.pendiente && pasoEditandoId !== null && pasoEditandoId < 0) {
+        const orden = copia.pasos.find((paso) => paso.id === pasoEditandoId)?.orden;
+        pasoEditandoId = aplicada.pasos.find((paso) => paso.orden === orden)?.id ?? null;
+      }
+      tutorial = aplicada.tutorial;
+      pasos = aplicada.pasos;
+      pendiente = aplicada.pendiente;
+      desdeCopia = aplicada.pendiente;
+      conflicto = aplicada.pendiente;
+      if (!aplicada.pendiente) {
+        mensajeDatos = mensajePaso = '';
+        avisoSincronizacion = 'Cambios sincronizados con Supabase.';
+        onTutorialActualizado?.();
+      }
+    } catch (err) {
+      if (ciclo === cargaEditor) {
+        avisoSincronizacion = traducirErrorUsuario(err, 'No se pudieron sincronizar los cambios guardados.');
+      }
+    } finally {
+      if (ciclo === cargaEditor) sincronizando = false;
+    }
+  }
+
+  async function cargarVersionServidor(): Promise<void> {
+    const cuenta = cuentaEditor;
+    const id = tutorial?.id;
+    const autor = tutorial?.autor_id;
+    const ciclo = cargaEditor;
+    if (!cuenta || id === undefined || !conflicto || sincronizando || !navigator.onLine ||
+        !confirm('¿Descartar la edición guardada en este dispositivo y cargar la versión del servidor?')) return;
+    sincronizando = true;
+    avisoSincronizacion = '';
+    try {
+      const local = await leerBorradorOffline(cuenta, id);
+      const vigente = await obtenerTutorialPorId(id);
+      if (!vigente || vigente.autor_id !== autor) throw new Error('El tutorial ya no está disponible.');
+      const [listaPasos, listaCategorias, listaRevisiones] = await Promise.all([
+        listarPasosTutorial(id), listarCategorias(), listarRevisionesTutorial(id),
+      ]);
+      if (ciclo !== cargaEditor || cuenta !== sesion.actual?.user.id) return;
+      const copia = await actualizarBorradorOffline(cuenta, id, (actual) => {
+        if (actual?.operacion !== local?.operacion) {
+          throw new Error('La edición local cambió en otra pestaña.');
+        }
+        return {
+          tutorial: vigente,
+          pasos: listaPasos,
+          categorias: listaCategorias,
+          revisiones: listaRevisiones,
+          pendiente: false,
+        };
+      });
+      if (ciclo !== cargaEditor || cuenta !== sesion.actual?.user.id) return;
+      mostrarCopia(copia);
+      limpiarFormularioPaso();
+      desdeCopia = false;
+      conflicto = false;
+      mensajeDatos = mensajePaso = '';
+      avisoSincronizacion = 'Versión del servidor cargada.';
+      onTutorialActualizado?.();
+    } catch (err) {
+      if (ciclo === cargaEditor) {
+        avisoSincronizacion = traducirErrorUsuario(err, 'No se pudo cargar la versión del servidor.');
+      }
+    } finally {
+      if (ciclo === cargaEditor) sincronizando = false;
+    }
+  }
+
   async function cargarEditor(): Promise<void> {
+    const ciclo = ++cargaEditor;
+    const cuenta = sesion.actual?.user.id ?? null;
+    const perfil = sesion.perfil;
+    cuentaEditor = cuenta;
     cargando = true;
     errorCarga = '';
+    tutorial = null;
+    pasos = [];
+    revisiones = [];
+    desdeCopia = false;
+    pendiente = false;
+    sincronizando = false;
+    conflicto = false;
+    avisoSincronizacion = '';
+    limpiarFormularioPaso();
+    mensajeDatos = errorDatos = mensajePaso = errorPaso = mensajeEnvio = errorEnvio = '';
 
     try {
+      if (!cuenta || (perfil && perfil.rol !== 'Creador')) return;
+      const copia = await leerBorradorOffline(cuenta, idTutorial).catch(() => undefined);
+      if (ciclo !== cargaEditor || cuenta !== sesion.actual?.user.id) return;
+      if (!navigator.onLine) {
+        if (copia && (!perfil || perfil.id === copia.tutorial.autor_id)) {
+          desdeCopia = true;
+          mostrarCopia(copia);
+        } else {
+          errorCarga = 'Abra este borrador con conexión una vez para poder editarlo sin conexión.';
+        }
+        return;
+      }
+      if (!perfil) return;
+      if (copia?.pendiente && perfil.id === copia.tutorial.autor_id) {
+        desdeCopia = true;
+        mostrarCopia(copia);
+        return;
+      }
       const [tut, listaCats] = await Promise.all([
         obtenerTutorialPorId(idTutorial),
         listarCategorias(),
       ]);
 
+      if (ciclo !== cargaEditor || cuenta !== sesion.actual?.user.id) return;
       categorias = listaCats;
 
       if (!tut) {
@@ -168,7 +369,7 @@
       }
 
       tutorial = tut;
-      if (sesion.perfil?.id !== tut.autor_id) return;
+      if (perfil.id !== tut.autor_id) return;
       sincronizarFormularioTutorial(tut);
 
       const [listaPasos, listaRev] = await Promise.all([
@@ -176,26 +377,52 @@
         listarRevisionesTutorial(tut.id),
       ]);
 
+      if (ciclo !== cargaEditor || cuenta !== sesion.actual?.user.id) return;
       pasos = listaPasos;
       revisiones = listaRev;
+      await guardarBase();
     } catch (err) {
+      if (ciclo !== cargaEditor) return;
       errorCarga = traducirErrorUsuario(
         err,
         'No se pudo cargar el editor del tutorial. Inténtelo nuevamente.'
       );
     } finally {
-      cargando = false;
+      if (ciclo === cargaEditor) cargando = false;
     }
   }
 
   onMount(() => {
-    if (sesion.perfil?.rol === 'Creador') void cargarEditor();
-    else cargando = false;
+    const actualizarConexion = () => { sinConexion = !navigator.onLine; };
+    window.addEventListener('online', actualizarConexion);
+    window.addEventListener('offline', actualizarConexion);
+    return () => {
+      window.removeEventListener('online', actualizarConexion);
+      window.removeEventListener('offline', actualizarConexion);
+    };
+  });
+
+  $effect(() => {
+    const cuenta = sesion.actual?.user.id ?? null;
+    const perfil = sesion.perfil;
+    if (sesion.cargando) return;
+    untrack(() => {
+      if (cuenta !== cuentaEditor || !tutorial ||
+          (perfil && (perfil.rol !== 'Creador' || perfil.id !== tutorial.autor_id))) {
+        void cargarEditor();
+      }
+    });
+  });
+
+  $effect(() => {
+    if (pendiente && !sinConexion && !cargando && !sesion.cargando && !guardandoDatos && !procesandoPaso) {
+      untrack(() => void sincronizarPendientes());
+    }
   });
 
   async function guardarDatosGenerales(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (!tutorial || !puedeEditar) return;
+    if (!tutorial || !puedeEditar || guardandoDatos || sincronizando) return;
 
     intentoGuardarDatos = true;
     mensajeDatos = '';
@@ -214,16 +441,34 @@
     guardandoDatos = true;
 
     try {
-      const actualizado = await actualizarBorradorTutorial(tutorial.id, {
+      const datos = {
         titulo: titulo.trim(),
         descripcion: descripcion.trim() || null,
         formato,
         categoria_id: Number(categoriaId),
-      });
+      };
+      if (modoLocal) {
+        const guardado = await guardarCambioLocal((actual) => ({
+          ...actual,
+          tutorial: {
+            ...actual.tutorial,
+            ...datos,
+            categorias: actual.categorias.find((cat) => cat.id === datos.categoria_id) ?? actual.tutorial.categorias,
+          },
+          pendiente: true,
+        }));
+        if (guardado) {
+          intentoGuardarDatos = false;
+          mensajeDatos = 'Datos generales guardados en este dispositivo.';
+        }
+        return;
+      }
+      const actualizado = await actualizarBorradorTutorial(tutorial.id, datos);
 
       tutorial = actualizado;
       sincronizarFormularioTutorial(actualizado);
       intentoGuardarDatos = false;
+      await guardarBase(true);
       mensajeDatos = 'Datos generales del borrador actualizados correctamente.';
       onTutorialActualizado?.();
     } catch (err) {
@@ -294,7 +539,7 @@
 
   async function guardarPaso(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (!tutorial || !puedeEditar) return;
+    if (!tutorial || !puedeEditar || procesandoPaso || sincronizando) return;
 
     intentoGuardarPaso = true;
     mensajePaso = '';
@@ -318,6 +563,44 @@
     procesandoPaso = true;
 
     try {
+      const datos = {
+        instruccion: instruccion.trim(),
+        captura_url: capturaUrl.trim(),
+        posicion_x: Number(posicionX),
+        posicion_y: Number(posicionY),
+        elemento_html: elementoHtml.trim() || null,
+        texto_elemento: textoElemento.trim() || null,
+        pagina_url: paginaUrl.trim() || null,
+      };
+      if (modoLocal) {
+        if (archivoCaptura) {
+          errorPaso = 'La carga de archivos requiere conexión. Puede guardar el texto con la captura actual.';
+          return;
+        }
+        const editando = pasoEditandoId;
+        const guardado = await guardarCambioLocal((actual) => {
+          const lista = actual.pasos;
+          const previo = lista.find((paso) => paso.id === editando);
+          if (editando !== null && !previo) {
+            throw new Error('Este paso cambió en otra pestaña. Vuelva a abrir el borrador.');
+          }
+          const paso: PasoTutorial = {
+            ...datos,
+            tutorial_id: actual.tutorial.id,
+            id: previo?.id ?? Math.min(0, ...lista.map((item) => item.id)) - 1,
+            orden: previo?.orden ?? (lista.at(-1)?.orden ?? 0) + 1,
+          };
+          const pasosActualizados = previo
+            ? lista.map((item) => item.id === previo.id ? paso : item)
+            : [...lista, paso];
+          return { ...actual, pasos: pasosActualizados, pendiente: true };
+        });
+        if (guardado) {
+          mensajePaso = 'Paso guardado en este dispositivo.';
+          limpiarFormularioPaso();
+        }
+        return;
+      }
       let urlFinal = capturaUrl.trim();
       if (archivoCaptura) {
         urlFinal = await subirCapturaPaso(tutorial.id, archivoCaptura);
@@ -329,15 +612,11 @@
       }
 
       const guardado = await guardarPasoTutorial(tutorial.id, pasoEditandoId, {
-        instruccion,
+        ...datos,
         captura_url: urlFinal,
-        posicion_x: Number(posicionX),
-        posicion_y: Number(posicionY),
-        elemento_html: elementoHtml.trim() || null,
-        texto_elemento: textoElemento.trim() || null,
-        pagina_url: paginaUrl.trim() || null,
       });
       pasos = [...pasos.filter((p) => p.id !== guardado.id), guardado].sort((a,b) => a.orden-b.orden);
+      await guardarBase(true);
       mensajePaso = `Se guardó el paso ${guardado.orden}.`;
       limpiarFormularioPaso();
     } catch (err) {
@@ -351,7 +630,7 @@
   }
 
   async function borrarPaso(paso: PasoTutorial): Promise<void> {
-    if (!tutorial || !puedeEditar || procesandoPaso) return;
+    if (!tutorial || !puedeEditar || procesandoPaso || modoLocal) return;
 
     procesandoPaso = true;
     mensajePaso = '';
@@ -360,6 +639,7 @@
     try {
       await eliminarPasoTutorial(tutorial.id, paso.id);
       pasos = pasos.filter((item) => item.id !== paso.id);
+      await guardarBase(true);
       if (pasoEditandoId === paso.id) {
         limpiarFormularioPaso();
       }
@@ -375,7 +655,7 @@
   }
 
   async function moverPaso(indice: number, desplazamiento: -1 | 1): Promise<void> {
-    if (!tutorial || !puedeEditar || procesandoPaso) return;
+    if (!tutorial || !puedeEditar || procesandoPaso || modoLocal) return;
 
     const destino = indice + desplazamiento;
     if (destino < 0 || destino >= pasos.length) return;
@@ -390,6 +670,7 @@
     try {
       await intercambiarOrdenPasos(tutorial.id, actual.id, vecino.id);
       pasos = await listarPasosTutorial(tutorial.id);
+      await guardarBase(true);
       mensajePaso = 'Se actualizó el orden de los pasos.';
     } catch (err) {
       errorPaso = traducirErrorUsuario(
@@ -402,7 +683,7 @@
   }
 
   async function enviarARevision(): Promise<void> {
-    if (!tutorial || !puedeEditar || enviandoRevision) return;
+    if (!tutorial || !puedeEditar || enviandoRevision || modoLocal) return;
 
     mensajeEnvio = '';
     errorEnvio = '';
@@ -469,7 +750,7 @@
       <p><a href="#/acceso">Ir a Acceso para iniciar sesión</a>.</p>
     </div>
 
-  {:else if sesion.perfil?.rol !== 'Creador'}
+  {:else if sesion.perfil?.rol !== 'Creador' && !esAutorCreador}
     <div role="alert" class="bloque-alerta">
       <p class="mensaje-error">
         Acceso denegado: el Editor de tutorial es exclusivo para cuentas con rol Creador.
@@ -506,6 +787,26 @@
     </div>
 
   {:else}
+    {#if conflicto}
+      <div class="mensaje-aviso" role="status">
+        <p><strong>Conflicto:</strong> el borrador cambió en Supabase. Su edición sigue guardada en este dispositivo.</p>
+        <button type="button" disabled={sinConexion || sincronizando} onclick={() => void cargarVersionServidor()}>
+          Cargar versión del servidor
+        </button>
+      </div>
+    {:else if sincronizando}
+      <p class="mensaje-aviso" role="status">Sincronizando cambios guardados…</p>
+    {:else if pendiente}
+      <p class="mensaje-aviso" role="status"><strong>Pendiente:</strong> cambios guardados en este dispositivo.</p>
+      {#if !sinConexion}
+        <button type="button" onclick={() => void sincronizarPendientes()}>Reintentar sincronización</button>
+      {/if}
+    {:else if modoLocal}
+      <p class="mensaje-aviso" role="status">Está editando una copia local del borrador.</p>
+    {/if}
+    {#if avisoSincronizacion}
+      <p role="status">{avisoSincronizacion}</p>
+    {/if}
     {#if revisiones.length > 0 && revisiones[0].resultado === 'Devuelto'}
       <div class="mensaje-aviso" role="status">
         <p>
@@ -599,7 +900,7 @@
               ></textarea>
             </div>
 
-            <button type="submit" disabled={guardandoDatos}>
+            <button type="submit" disabled={guardandoDatos || sincronizando}>
               {guardandoDatos ? 'Guardando datos...' : 'Guardar datos del borrador'}
             </button>
 
@@ -652,7 +953,7 @@
                     <button
                       type="button"
                       class="boton-secundario"
-                      disabled={procesandoPaso || idx === 0}
+                      disabled={procesandoPaso || modoLocal || idx === 0}
                       aria-label={`Subir paso ${idx + 1}`}
                       onclick={() => void moverPaso(idx, -1)}
                     >
@@ -662,7 +963,7 @@
                     <button
                       type="button"
                       class="boton-secundario"
-                      disabled={procesandoPaso || idx === pasos.length - 1}
+                      disabled={procesandoPaso || modoLocal || idx === pasos.length - 1}
                       aria-label={`Bajar paso ${idx + 1}`}
                       onclick={() => void moverPaso(idx, 1)}
                     >
@@ -682,7 +983,7 @@
                     <button
                       type="button"
                       class="boton-peligro"
-                      disabled={procesandoPaso}
+                      disabled={procesandoPaso || modoLocal}
                       aria-label={`Eliminar paso ${idx + 1}`}
                       onclick={() => void borrarPaso(paso)}
                     >
@@ -735,8 +1036,12 @@
                 name="archivo_captura"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
+                disabled={modoLocal}
                 onchange={seleccionarArchivoCaptura}
               />
+              {#if modoLocal}
+                <p class="ayuda-campo">Subir una captura nueva requiere conexión.</p>
+              {/if}
               {#if archivoCaptura}
                 <p class="ayuda-campo">
                   Archivo listo para subir: <strong>{archivoCaptura.name}</strong>
@@ -891,7 +1196,7 @@
             </div>
 
             <div class="acciones-celda">
-              <button type="submit" disabled={procesandoPaso}>
+              <button type="submit" disabled={procesandoPaso || sincronizando}>
                 {procesandoPaso
                   ? 'Guardando paso...'
                   : pasoEditandoId !== null
@@ -925,7 +1230,7 @@
 
           <button
             type="button"
-            disabled={enviandoRevision}
+            disabled={enviandoRevision || modoLocal}
             onclick={() => void enviarARevision()}
           >
             {enviandoRevision
