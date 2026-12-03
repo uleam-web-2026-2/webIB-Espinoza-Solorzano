@@ -18,7 +18,6 @@ from uuid import UUID
 from playwright.sync_api import expect, sync_playwright
 
 RAIZ = Path(__file__).resolve().parents[1]
-CARPETA_CAPTURAS = RAIZ / 'docs' / 'hito3' / 'capturas'
 FECHA = '2026-12-02T14:30:00Z'
 
 
@@ -344,7 +343,6 @@ def medir_marca(pagina, esperado_x: float, esperado_y: float):
 
 
 def main():
-    CARPETA_CAPTURAS.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp, servidor(API) as api:
         tmp_path = Path(tmp)
         dist = tmp_path / 'dist'
@@ -419,8 +417,6 @@ def main():
             p.wait_for_function("() => [...document.querySelectorAll('.lista-pasos .imagen-captura')].length === 3 && [...document.querySelectorAll('.lista-pasos .imagen-captura')].every(i => i.complete && i.naturalWidth > 0)")
             p.get_by_role('button', name='Editar paso 2').click()
             p.wait_for_function("() => { const img = document.querySelector('.marco-editable .imagen-captura'); return img && img.complete && img.naturalWidth > 0; }")
-            p.locator('#subtitulo-form-paso').scroll_into_view_if_needed()
-            p.screenshot(path=str(CARPETA_CAPTURAS / 'editor_paso_visual.png'), full_page=False)
 
             p.get_by_role('button', name='Enviar tutorial a revisión').click()
             expect(p.get_by_text('fue enviado a revisión correctamente', exact=False)).to_be_visible()
@@ -449,8 +445,6 @@ def main():
             expect(p.get_by_text('Paso 2 de 3')).to_be_visible()
             p.wait_for_function("() => document.querySelector('.visor-paso-tarjeta .imagen-captura')?.naturalWidth > 0")
             medir_marca(p, 0.13, 0.16)
-            p.locator('.visor-pasos').scroll_into_view_if_needed()
-            p.screenshot(path=str(CARPETA_CAPTURAS / 'visor_paso_visual.png'), full_page=False)
 
             p.get_by_role('button', name='Siguiente').click()
             expect(p.get_by_text('Paso 3 de 3')).to_be_visible()

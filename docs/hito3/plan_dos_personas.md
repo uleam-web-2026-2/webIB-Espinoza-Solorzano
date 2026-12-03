@@ -6,11 +6,9 @@ Una persona crea una guía manual con capturas y marcas, puede editar su borrado
 
 ## Punto de partida y ramas
 
-El inventario remoto consultado sitúa hito3 en 801cd03, hito3-pago en f4f981a, hito3-publicacion en a1adc1d, main y taller13 en c6ce351 y taller10 en bbddc8f. El único árbol de trabajo local está en hito3 y contiene archivos modificados y nuevos, entre ellos el pago, las capturas y las pruebas. Una rama creada directamente desde 801cd03 no incluiría ese trabajo.
-
-1. **Carlos prepara la base común.** Revisa el inventario local, compara hito3-publicacion con lo construido y coteja modulo-pago con hito3-pago. Incorpora solo lo acordado que falte. Revisa también los archivos nuevos antes de seleccionarlos para commit, excluyendo secretos, dependencias y compilaciones. Ejecuta las verificaciones locales. Registra el commit base en hito3 y entrega a Roberth su identificador completo. Si aún se trabaja sin subir nada, puede trasladarse ese mismo commit mediante un git bundle compartido por un medio acordado.
-2. **Cada persona parte del mismo commit.** Carlos trabaja en hito3-editor-offline y Roberth en hito3-asistente. Cada uno usa su propia copia o worktree limpio. Ambas ramas se integran en hito3. Las ramas históricas sirven de referencia. Se conserva el historial de cada rama.
-3. **Carlos integra primero el editor y después el asistente.** Antes de integrar la segunda rama revisa su diff contra la base y repite las pruebas de ambos recorridos en hito3. Main y los servicios remotos entran en el proceso cuando Carlos autorice la entrega pública. Antes de subir el guion o cualquier evidencia se comprueba qué rama utiliza Render para el despliegue automático.
+1. **Base común publicada.** En GitHub, las ramas `hito3`, `hito3-editor-offline` y `hito3-asistente` partieron del commit `3266b7a`.
+2. **Trabajo en paralelo.** Cada integrante usa su carpeta principal del proyecto. Carlos trabaja en `hito3-editor-offline` y Roberth en `hito3-asistente`.
+3. **Integración.** Carlos integra primero el editor y después el asistente en `hito3`. Revisa los cambios y vuelve a probar ambos recorridos. Antes de publicar el guion o las evidencias, el equipo comprueba qué rama despliega Render.
 
 ## Reparto y límites de edición
 
