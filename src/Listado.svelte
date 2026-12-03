@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FichaTutorial from "./FichaTutorial.svelte";
   import FilaTutorial from "./FilaTutorial.svelte";
   import { sesion } from "./sesion.svelte";
 
@@ -34,10 +35,12 @@
     ) => Promise<void>;
   } = $props();
 
+  let busqueda = $state("");
+  let consulta = $derived(busqueda.trim().toLocaleLowerCase("es"));
   let tutorialesFiltrados = $derived(
-    filtro === "todos"
+    (filtro === "todos"
       ? tutoriales
-      : tutoriales.filter((tutorial) => tutorial.estado === filtro),
+      : tutoriales.filter((tutorial) => tutorial.estado === filtro)).filter(t => [t.titulo, t.categorias?.nombre].some(valor => valor?.toLocaleLowerCase("es").includes(consulta))),
   );
 </script>
 
@@ -63,7 +66,10 @@
     {/if}
   </p>
 
-  <search aria-label="Filtrar tutoriales">
+  <search aria-label="Filtrar tutoriales" class="buscador-biblioteca">
+    <div class="grupo-campo"><label for="buscar-tutorial">Buscar por título o categoría</label>
+      <input id="buscar-tutorial" type="search" bind:value={busqueda} />
+    </div>
     <div class="grupo-campo filtro-barra">
       <label for="filtro-estado">Filtrar por estado</label>
 
@@ -126,11 +132,16 @@
   {:else if tutorialesFiltrados.length === 0}
     <div role="status" class="bloque-estado">
       <p>
-        Ningún tutorial coincide con el estado seleccionado. Cambie el filtro a
-        «Todos» para ver el listado completo.
+        Ningún tutorial coincide con la búsqueda y el filtro seleccionados.
       </p>
     </div>
   {:else}
+    {#if !sesion.actual}
+      <p class="conteo-resultados">{tutorialesFiltrados.length} {tutorialesFiltrados.length === 1 ? "resultado" : "resultados"}</p>
+      <div class="fichas">
+        {#each tutorialesFiltrados as tutorial (tutorial.id)}<FichaTutorial {tutorial} />{/each}
+      </div>
+    {:else}
     <div
       class="tabla-contenedor"
       role="region"
@@ -165,5 +176,6 @@
         </tbody>
       </table>
     </div>
+    {/if}
   {/if}
 </section>

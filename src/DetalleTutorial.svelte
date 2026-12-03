@@ -3,13 +3,20 @@
   import { esErrorDeRed, traducirErrorUsuario } from './errores';
   import { mostrarFormato, nombreEstado } from './estado';
   import { leerCatalogoPublico } from './catalogoPublico';
+  import PagoPaquete from './PagoPaquete.svelte';
+  import {
+    obtenerPaquetePorTutorial,
+    obtenerPedidoPropioPaquete,
+  } from './paquetes';
   import { listarPasosTutorial } from './pasos';
   import { listarRevisionesTutorial } from './revisiones';
   import { sesion } from './sesion.svelte';
   import { obtenerTutorialPorId } from './tutoriales';
-  import { obtenerUrlSegura } from './validaciones';
+  import VisorPasos from './VisorPasos.svelte';
   import type {
+    PaquetePractica,
     PasoTutorial,
+    PedidoPaquete,
     Revision,
     TutorialConCategoria,
   } from './tipos';
@@ -17,16 +24,24 @@
   let {
     idTutorial,
     tutorialInicial = null,
+    cupon = '',
+    llegada = null,
+    onCuponGastado,
     onVolver,
   }: {
     idTutorial: number;
     tutorialInicial?: TutorialConCategoria | null;
+    cupon?: string;
+    llegada?: string | null;
+    onCuponGastado?: () => void;
     onVolver: () => void;
   } = $props();
 
   let tutorial = $state<TutorialConCategoria | null>(null);
   let pasos = $state<PasoTutorial[]>([]);
   let revisiones = $state<Revision[]>([]);
+  let paquete = $state<PaquetePractica | null>(null);
+  let pedidoInicial = $state<PedidoPaquete | null>(null);
 
   let fechaCopia = $state<string | null>(null);
   let cargando = $state(true);
@@ -99,17 +114,41 @@
     }
   }
 
+  async function cargarPaquete(): Promise<void> {
+    if (!tutorial || tutorial.estado !== 'publicado' || fechaCopia) {
+      paquete = null;
+      pedidoInicial = null;
+      return;
+    }
+
+    try {
+      const encontrado = await obtenerPaquetePorTutorial(tutorial.id);
+      paquete = encontrado;
+      if (encontrado && sesion.actual) {
+        pedidoInicial = await obtenerPedidoPropioPaquete(encontrado.id).catch(() => null);
+      } else {
+        pedidoInicial = null;
+      }
+    } catch {
+      paquete = null;
+      pedidoInicial = null;
+    }
+  }
+
   async function cargarDetalle(): Promise<void> {
     cargando = true;
     error = '';
     errorHistorial = '';
     revisiones = [];
+    paquete = null;
+    pedidoInicial = null;
     try {
       const contenido = await obtenerContenido();
       tutorial = contenido.tutorial;
       pasos = contenido.pasos;
       fechaCopia = contenido.fecha;
       if (puedeVerRevisiones && !fechaCopia) await cargarHistorial();
+      await cargarPaquete();
     } catch (err) {
       error = traducirErrorUsuario(err, 'No se pudo cargar el detalle del tutorial. Inténtelo nuevamente.');
     } finally {
@@ -122,9 +161,9 @@
   });
 </script>
 
-<section class="detalle-tutorial" aria-labelledby="titulo-detalle">
+<section class="detalle-tutorial" aria-labelledby="titulo-principal">
   <div class="barra-acciones-vista">
-    <h2 id="titulo-detalle">Detalle del tutorial</h2>
+
 
     <div class="acciones-celda">
       <button type="button" class="boton-secundario" onclick={onVolver}>
@@ -162,16 +201,17 @@
         El tutorial solicitado no existe o su cuenta no tiene permiso para consultarlo.
       </p>
       <p>
-        Regrese a <a href="#/">Mis tutoriales</a> para elegir un tutorial disponible.
+        Regrese a la <a href="#/">Biblioteca</a> para elegir un tutorial disponible.
       </p>
     </div>
 
   {:else}
     {#if fechaCopia}
-      <p role="status">Copia pública guardada el {formatearFecha(fechaCopia)}. Las referencias visuales requieren conexión.</p>
+      <p class="mensaje-aviso" role="status">Copia pública guardada el {formatearFecha(fechaCopia)}. Las referencias visuales requieren conexión.</p>
     {/if}
     <article class="tarjeta-resumen" aria-labelledby="nombre-tutorial-detalle">
-      <h3 id="nombre-tutorial-detalle">{tutorial.titulo}</h3>
+      <h2 id="nombre-tutorial-detalle">{tutorial.titulo}</h2>
+      {#if tutorial.descripcion}<p class="descripcion-lectura">{tutorial.descripcion}</p>{/if}
 
       <dl class="lista-metadatos">
         <div>
@@ -190,15 +230,12 @@
             </span>
           </dd>
         </div>
-        <div>
-          <dt>Descripción</dt>
-          <dd>{tutorial.descripcion ?? 'Sin descripción registrada.'}</dd>
-        </div>
+
       </dl>
     </article>
 
     <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-detalle">
-      <h3 id="subtitulo-pasos-detalle">Pasos del tutorial ({pasos.length})</h3>
+      <h2 id="subtitulo-pasos-detalle">Pasos del tutorial ({pasos.length})</h2>
 
       {#if pasos.length === 0}
         <div class="bloque-estado">
@@ -210,55 +247,23 @@
           {/if}
         </div>
       {:else}
-        <ol class="lista-pasos">
-          {#each pasos as paso, idx (paso.id)}
-            {@const urlCapturaSegura = obtenerUrlSegura(paso.captura_url)}
-            <li class="item-paso">
-              <p class="paso-encabezado">
-                <strong>Paso {idx + 1}:</strong> {paso.instruccion}
-              </p>
-
-              {#if !fechaCopia}
-                <ul class="paso-metadatos">
-                  <li>
-                    <strong>Referencia visual:</strong>
-                    {#if urlCapturaSegura}
-                      <a href={urlCapturaSegura} target="_blank" rel="noopener noreferrer">
-                        Abrir imagen del paso {idx + 1}
-                      </a>
-                    {:else}
-                      <span class="texto-secundario">Ruta de referencia no válida</span>
-                    {/if}
-                    <span class="texto-secundario">
-                      (punto focal X: {Number(paso.posicion_x).toFixed(2)}, Y: {Number(paso.posicion_y).toFixed(2)})
-                    </span>
-                  </li>
-
-                  {#if paso.elemento_html || paso.texto_elemento}
-                    <li>
-                      <strong>Elemento indicado:</strong>
-                      {#if paso.elemento_html}<code>{paso.elemento_html}</code>{/if}
-                      {#if paso.texto_elemento} «{paso.texto_elemento}»{/if}
-                    </li>
-                  {/if}
-
-                  {#if paso.pagina_url}
-                    <li>
-                      <strong>Página objetivo:</strong>
-                      <span class="url-ajustable">{paso.pagina_url}</span>
-                    </li>
-                  {/if}
-                </ul>
-              {/if}
-            </li>
-          {/each}
-        </ol>
+        <VisorPasos {pasos} ocultarImagenes={Boolean(fechaCopia)} />
       {/if}
     </section>
 
+    {#if paquete && tutorial?.estado === 'publicado' && !fechaCopia}
+      <PagoPaquete
+        {paquete}
+        {pedidoInicial}
+        {cupon}
+        {llegada}
+        {onCuponGastado}
+      />
+    {/if}
+
     {#if puedeVerRevisiones && !fechaCopia}
       <section class="bloque-seccion" aria-labelledby="subtitulo-historial-rev">
-        <h3 id="subtitulo-historial-rev">Historial de revisiones</h3>
+        <h2 id="subtitulo-historial-rev">Historial de revisiones</h2>
         {#if errorHistorial}
           <p role="alert" class="mensaje-error">{errorHistorial}</p>
           <button type="button" onclick={() => void cargarHistorial()}>Reintentar historial</button>

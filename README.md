@@ -38,13 +38,13 @@ npm -v
 Abrir una terminal y ejecutar:
 
 ```bash
-git clone https://github.com/uleam-web-2026-2/webIB-Espinoza-Ponce.git
+git clone https://github.com/uleam-web-2026-2/webIB-Espinoza-Solorzano.git
 ```
 
 ### 2. Ingresar a la carpeta del proyecto
 
 ```bash
-cd webIB-Espinoza-Ponce
+cd webIB-Espinoza-Solorzano
 ```
 
 ### 3. Instalar las dependencias
@@ -75,21 +75,22 @@ Si el puerto `5173` está ocupado, Vite utilizará automáticamente otro puerto 
 
 El proyecto utiliza **Supabase** como servicio de base de datos.
 
-**URL del proyecto de Supabase:**
+Antes de ejecutar o compilar la aplicación, crea un archivo `.env` en la raíz y configura el proyecto TutorHub-BD.
 
-```text
-https://mwcvhhnyioybdwfscgtm.supabase.co
+```dotenv
+VITE_SUPABASE_URL=https://dpvakjwsgdohemwlongo.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=REEMPLAZAR_CON_LA_CLAVE_PUBLICABLE_DEL_PROYECTO
 ```
 
-En el repositorio se incluye únicamente la URL del proyecto de Supabase.
+Obtén la clave publicable en la configuración de API de TutorHub-BD. Reinicia Vite después de editar el archivo.
 
 ## Verificación
 
 Para comprobar que el proyecto funciona correctamente desde cero:
 
 ```bash
-git clone https://github.com/uleam-web-2026-2/webIB-Espinoza-Ponce.git
-cd webIB-Espinoza-Ponce
+git clone https://github.com/uleam-web-2026-2/webIB-Espinoza-Solorzano.git
+cd webIB-Espinoza-Solorzano
 npm install
 npm run dev
 ```

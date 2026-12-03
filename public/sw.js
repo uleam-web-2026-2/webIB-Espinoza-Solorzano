@@ -91,6 +91,7 @@ self.addEventListener('fetch', (evento) => {
   const p = evento.request;
   if (p.method !== 'GET') return;
   const url = new URL(p.url);
+  if (url.pathname.includes('modulo-pago')) return;
   if (consultaPublica(url, p)) {
     evento.respondWith(leerPublicados(p));
   } else if (url.origin === self.location.origin && !url.search && !p.headers.has('Authorization') &&

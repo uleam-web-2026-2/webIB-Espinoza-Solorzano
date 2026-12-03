@@ -1,0 +1,5 @@
+{"fecha":"2026-12-02T02:01:34.851Z","rol":"Creador","metodo":"GET","ruta":"pasos_tutorial?tutorial_id=eq.10&select=id,orden,instruccion&order=orden.asc","status":200}
+{"fecha":"2026-12-02T02:01:35.087Z","rol":"Creador","metodo":"GET","ruta":"tutoriales?id=eq.10&select=id,autor_id,titulo,estado,fecha_actualizacion","status":200}
+{"fecha":"2026-12-02T02:01:35.314Z","rol":"Creador","metodo":"GET","ruta":"revisiones?tutorial_id=eq.10&select=resultado,revisor_id&order=id.asc","status":200}
+{"fecha":"2026-12-02T02:01:44.402Z","rol":"Creador","metodo":"POST","ruta":"rpc/enviar_tutorial_revision","status":200}
+{"fecha":"2026-12-02T02:01:44.629Z","rol":"Creador","metodo":"GET","ruta":"tutoriales?id=eq.10&select=id,autor_id,titulo,estado,fecha_actualizacion","status":200}

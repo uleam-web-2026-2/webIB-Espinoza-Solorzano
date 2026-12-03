@@ -463,9 +463,15 @@ td {
 }
 
 thead th {
+  overflow-wrap: normal;
   background-color: #f0f4f8;
   color: #143554;
   border-block-end: 2px solid #8c9bab;
+}
+
+.tabla-contenedor .etiqueta-estado,
+.tabla-contenedor .acciones-celda {
+  overflow-wrap: normal;
 }
 
 /* Apilado etiquetado en pantallas estrechas y con zoom al 200% (<= 760px CSS) */
@@ -516,4 +522,365 @@ thead th {
     font-weight: 700;
     color: #333333;
   }
+}
+
+/* Inicio y biblioteca de TutorHub */
+.cabecera-sitio {
+  background: #20203d;
+  border-color: #443f67;
+}
+.marca-sitio, .lista-nav a { color: #fff; }
+.marca-sitio { letter-spacing: -.045em; font-size: 1.6rem; }
+.lista-nav a { text-decoration: none; }
+.lista-nav a:hover, .lista-nav a[aria-current="page"] {
+  background: #403958;
+  text-decoration: underline;
+}
+.cabecera-sitio :focus-visible { outline-color: #ddd1ff; }
+main { padding-block: clamp(1.5rem, 4vw, 3rem); }
+.portada h1 {
+  max-inline-size: 19ch;
+  color: #292044;
+  font-size: clamp(2.1rem, 5.6vw, 4.4rem);
+  letter-spacing: -.055em;
+  line-height: 1.08;
+}
+.intro-acciones {
+  padding-block-end: clamp(1.75rem, 4vw, 3rem);
+  border-block-end: 1px solid #d9d5e3;
+  margin-block-end: 2rem;
+}
+.intro-acciones p { color: #514b60; max-inline-size: 49ch; font-size: 1.125rem; }
+.intro-acciones .enlace-boton { background: #50348b; color: white; margin: 0 .8rem .5rem 0; }
+.fichas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+}
+.ficha-tutorial {
+  background: #faf9fd;
+  border: 1px solid #dcd7e6;
+  border-block-start: .25rem solid #79609d;
+  border-radius: .5rem;
+  padding: clamp(1rem, 2vw, 1.6rem);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+.ficha-tutorial h3 { color: #292044; line-height: 1.3; font-size: 1.3rem; }
+.ficha-tutorial p { margin: 0 0 .7rem; }
+.ficha-meta { font-size: .875rem; font-weight: 600; color: #5f477b; }
+.ficha-tutorial a { color: #49317c; font-weight: 650; margin-block-start: auto; padding-block: .6rem; }
+.buscador-biblioteca { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: end; }
+.buscador-biblioteca > div { flex: 1 1 14rem; min-width: 0; }
+.conteo-resultados { font-weight: 600; }
+
+/* Lectura del tutorial y acceso a la cuenta */
+.pagina-lectura { max-inline-size: 60rem; }
+.pagina-lectura > h1, .pagina-acceso > h1 {
+  color: #292044;
+  letter-spacing: -.035em;
+  line-height: 1.18;
+}
+:is(.detalle-tutorial, .revision-tutorial) .tarjeta-resumen {
+  background: #f7f4fc;
+  border: 1px solid #ded6ea;
+  border-inline-start: .35rem solid #79609d;
+  padding: clamp(1.2rem, 3vw, 2.4rem);
+  overflow-wrap: anywhere;
+}
+:is(.detalle-tutorial, .revision-tutorial) .tarjeta-resumen h2 {
+  margin-block-start: 0;
+  font-size: clamp(1.55rem, 3.3vw, 2.65rem);
+  line-height: 1.15;
+  color: #292044;
+}
+.descripcion-lectura { max-inline-size: 68ch; }
+:is(.detalle-tutorial, .revision-tutorial) .lista-metadatos {
+  margin-block-start: 1.25rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid #d8cfe4;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+:is(.detalle-tutorial, .revision-tutorial) .lista-pasos { list-style: none; padding: 0; }
+:is(.detalle-tutorial, .revision-tutorial) .item-paso, :is(.detalle-tutorial, .revision-tutorial) .item-revision {
+  padding: clamp(1rem, 2.5vw, 1.6rem);
+  border-color: #ddd6e7;
+  overflow-wrap: anywhere;
+}
+:is(.detalle-tutorial, .revision-tutorial) .paso-encabezado { font-size: 1.125rem; }
+:is(.detalle-tutorial, .revision-tutorial) .paso-encabezado strong { color: #50348b; }
+:is(.detalle-tutorial, .revision-tutorial) .paso-metadatos {
+  margin-block: .9rem 0;
+  border-block-start: 1px solid #e6e0ec;
+  padding-block-start: .65rem;
+}
+:is(.detalle-tutorial, .revision-tutorial) .paso-metadatos li + li { margin-block-start: .35rem; }
+:is(.detalle-tutorial, .revision-tutorial) .lista-revisiones { padding-inline-start: 1.4rem; }
+.pagina-acceso { max-inline-size: 36rem; }
+.seccion-acceso {
+  border: 1px solid #dcd7e6;
+  border-block-start: .3rem solid #79609d;
+  border-radius: .65rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: #faf9fd;
+  overflow-wrap: anywhere;
+}
+.seccion-acceso > p:first-child { margin-block-start: 0; }
+.pie-sitio {
+  padding: 1rem;
+  text-align: center;
+}
+.seccion-acceso form { margin-block-start: 1.5rem; }
+.seccion-acceso form button { width: 100%; }
+.seccion-acceso .tarjeta-resumen { background: white; margin-block-start: 0; }
+.seccion-acceso button:not(.boton-secundario), .seccion-acceso .enlace-boton,
+.detalle-tutorial .enlace-boton { background-color: #50348b; border-color: #50348b; }
+.seccion-acceso button:not(.boton-secundario):hover, .seccion-acceso .enlace-boton:hover,
+.detalle-tutorial .enlace-boton:hover { background-color: #392466; }
+
+/* Espacio de creación: formulario inicial y editor de pasos. */
+.pagina-creacion > h1 { color: #292044; letter-spacing: -.035em; }
+.nuevo-tutorial { max-inline-size: 46rem; }
+.guia-borrador { color: #514b60; margin-block: 0 1.5rem; }
+.panel-creacion,
+.paneles-editor > section {
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid #dcd7e6;
+  border-radius: .65rem;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.panel-creacion { max-inline-size: none; border-block-start: .3rem solid #79609d; }
+.taller-editor {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(1rem, 3vw, 2.5rem);
+}
+.indice-editor {
+  display: grid;
+  gap: .25rem;
+  padding: 1rem;
+  background: #f7f4fc;
+  border: 1px solid #ded6ea;
+  border-radius: .65rem;
+  overflow-wrap: anywhere;
+}
+.indice-editor strong { color: #292044; font-size: 1.15rem; }
+.indice-editor p { color: #514b60; margin: 0 0 .5rem; }
+.indice-editor button {
+  justify-content: start;
+  text-align: start;
+  background: transparent;
+  border-color: transparent;
+  color: #49317c;
+  padding-inline: .6rem;
+}
+.indice-editor button:hover:not(:disabled) { background: #e8e1f3; border-color: #d6cbe6; }
+.paneles-editor { display: grid; gap: 1rem; }
+.paneles-editor > section { margin: 0; }
+.paneles-editor h2 { margin-block: 0 1rem; color: #292044; scroll-margin-block: 1rem; }
+.paneles-editor form { max-inline-size: none; }
+.paneles-editor .lista-pasos { list-style: none; padding: 0; }
+.paneles-editor .item-paso { background: #faf9fd; border-color: #ded6ea; }
+.paneles-editor .paso-encabezado strong { color: #50348b; }
+.paneles-editor section:last-child { background: #f7f4fc; }
+.pagina-creacion button[type="submit"],
+.paneles-editor section:last-child > button {
+  background: #50348b;
+  border-color: #50348b;
+}
+.pagina-creacion button[type="submit"]:hover:not(:disabled),
+.paneles-editor section:last-child > button:hover:not(:disabled) { background: #392466; }
+@media (min-width: 54rem) and (min-height: 36rem) {
+  .indice-editor { position: sticky; inset-block-start: 1rem; }
+}
+@media (max-width: 54rem) {
+  .taller-editor { grid-template-columns: minmax(0, 1fr); }
+  .indice-editor { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+  .indice-editor strong, .indice-editor p { grid-column: 1 / -1; }
+}
+
+/* Bandeja y dictamen del Revisor */
+.entregas-revision {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0;
+}
+.entregas-revision li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.6rem);
+  border: 1px solid #dcd7e6;
+  border-inline-start: .3rem solid #79609d;
+  border-radius: .6rem;
+  margin-block-end: .75rem;
+  overflow-wrap: anywhere;
+}
+.entregas-revision .ficha-meta, .fecha-entrega { margin: 0; }
+.fecha-entrega { color: #514b60; }
+.entregas-revision h3 { color: #292044; margin-block: .3rem; }
+.entregas-revision .enlace-boton,
+.panel-dictamen button[type="submit"] { background: #50348b; border-color: #50348b; }
+.entregas-revision .enlace-boton:hover,
+.panel-dictamen button[type="submit"]:hover:not(:disabled) { background: #392466; }
+.panel-dictamen {
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid #dcd7e6;
+  border-block-start: .3rem solid #79609d;
+  border-radius: .65rem;
+  background: #faf9fd;
+}
+.panel-dictamen fieldset { min-inline-size: 0; }
+.panel-dictamen .opcion-radio {
+  padding: .75rem;
+  border: 1px solid #dcd7e6;
+  border-radius: .45rem;
+  background: white;
+}
+.panel-dictamen .opcion-radio:has(:checked) { background: #eee9f8; border-color: #614590; }
+.panel-dictamen input[type="radio"] { accent-color: #50348b; }
+@media (max-width: 48rem) {
+  .entregas-revision li { grid-template-columns: minmax(0, 1fr); gap: .65rem; justify-items: start; }
+}
+
+.aviso-cupon {
+  background: #eee9f8;
+  color: #292044;
+  border: 1px solid #79609d;
+  border-inline-start: 0.3rem solid #50348b;
+  border-radius: 0.5rem;
+  padding: 0.85rem 1rem;
+  margin-block: 0 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+/* Pasos visuales: captura con punto señalado y visor paso a paso */
+.captura-visual {
+  margin-block: 0.85rem 0.5rem;
+}
+
+.marco-captura {
+  position: relative;
+  display: inline-block;
+  max-inline-size: 100%;
+  border: 1px solid #cfc6df;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #f4f1fa;
+  vertical-align: top;
+}
+
+button.marco-editable,
+.marco-editable {
+  padding: 0;
+  min-block-size: auto;
+  border: 1px solid #cfc6df;
+  background: #f4f1fa;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.marco-editable:focus-visible {
+  outline: 3px solid #50348b;
+  outline-offset: 3px;
+}
+
+.imagen-captura {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  user-select: none;
+}
+
+.marca-clic {
+  position: absolute;
+  width: 2rem;
+  height: 2rem;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 3px solid #50348b;
+  background: rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 0 2px #ffffff, 0 2px 6px rgba(20, 14, 38, 0.45);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.marca-clic-centro {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: #50348b;
+  border: 2px solid #ffffff;
+}
+
+.visor-pasos {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.barra-visor-pasos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: #f7f4fc;
+  border: 1px solid #ded6ea;
+  border-radius: 0.55rem;
+}
+
+.indicador-paso {
+  margin: 0;
+  font-weight: 700;
+  color: #292044;
+}
+
+.visor-paso-tarjeta {
+  margin: 0;
+}
+
+/* Paquete de práctica y módulo de pago */
+.panel-paquete .paquete-resumen h3 {
+  margin-block: 0 0.5rem;
+  color: #292044;
+  font-size: 1.3rem;
+}
+
+.paquete-incluye-titulo {
+  margin-block: 0.75rem 0.35rem;
+}
+
+.lista-paquete-incluye {
+  margin-block: 0 0.75rem;
+  padding-inline-start: 1.35rem;
+}
+
+.lista-paquete-incluye li + li {
+  margin-block-start: 0.3rem;
+}
+
+.estado-pedido-pendiente {
+  background-color: #fff3cd;
+  border-color: #9a6b00;
+  color: #5c3d00;
+}
+
+.estado-pedido-pagado {
+  background-color: #e6f4ea;
+  border-color: #137333;
+  color: #0d5023;
+}
+
+.bloque-compra-pagada {
+  margin-block-start: 1rem;
+  display: grid;
+  gap: 0.75rem;
 }

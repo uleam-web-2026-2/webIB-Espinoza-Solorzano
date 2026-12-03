@@ -1,0 +1,482 @@
+"""Prueba integral local de creación y lectura de pasos visuales en TutorHub (Playwright + Chromium)."""
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import tempfile
+import threading
+import zlib
+from contextlib import contextmanager
+from functools import partial
+from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
+
+from playwright.sync_api import expect, sync_playwright
+
+RAIZ = Path(__file__).resolve().parents[1]
+CARPETA_CAPTURAS = RAIZ / 'docs' / 'hito3' / 'capturas'
+FECHA = '2026-12-02T14:30:00Z'
+
+
+def crear_png_prueba(ancho: int, alto: int, fondo_rgb: tuple[int, int, int], caja: tuple[int, int, int, int, tuple[int, int, int]]) -> bytes:
+    """Genera un PNG válido en memoria sin dependencias externas."""
+    x0, y0, x1, y1, caja_rgb = caja
+    filas = bytearray()
+    for y in range(alto):
+        filas.append(0)  # filtro None
+        for x in range(ancho):
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                filas.extend(caja_rgb)
+            elif y < 38:
+                filas.extend((32, 32, 61))  # barra superior
+            else:
+                filas.extend(fondo_rgb)
+
+    def chunk(tipo: bytes, datos: bytes) -> bytes:
+        crc = zlib.crc32(tipo + datos) & 0xFFFFFFFF
+        return struct.pack('!I', len(datos)) + tipo + datos + struct.pack('!I', crc)
+
+    ihdr = struct.pack('!IIBBBBB', ancho, alto, 8, 2, 0, 0, 0)
+    idat = zlib.compress(bytes(filas), level=6)
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', idat) + chunk(b'IEND', b'')
+
+
+class EstadoSimulado:
+    tutorial = {
+        'id': 2,
+        'titulo': 'Configurar Git en VS Code',
+        'descripcion': 'Guía visual para configurar identidad y confirmar cambios.',
+        'formato': 'paso-a-paso',
+        'estado': 'borrador',
+        'fecha_creacion': FECHA,
+        'fecha_actualizacion': FECHA,
+        'autor_id': 1,
+        'categoria_id': 1,
+        'categorias': {'nombre': 'Herramientas'},
+    }
+    tutorial_roto = {
+        'id': 4,
+        'titulo': 'Guía de respaldo sin capturas completas',
+        'descripcion': 'Comprueba lectura cuando falta una imagen.',
+        'formato': 'paso-a-paso',
+        'estado': 'publicado',
+        'fecha_creacion': FECHA,
+        'fecha_actualizacion': FECHA,
+        'autor_id': 1,
+        'categoria_id': 1,
+        'categorias': {'nombre': 'Herramientas'},
+    }
+    pasos = [
+        {
+            'id': 1,
+            'tutorial_id': 2,
+            'orden': 1,
+            'instruccion': 'Abre la aplicación principal (paso antiguo compatible).',
+            'captura_url': '/icono-512.png',
+            'posicion_x': 0.30,
+            'posicion_y': 0.40,
+            'elemento_html': 'img',
+            'texto_elemento': 'TutorHub',
+            'pagina_url': None,
+        }
+    ]
+    pasos_rotos = [
+        {
+            'id': 91,
+            'tutorial_id': 4,
+            'orden': 1,
+            'instruccion': 'Paso con enlace temporal faltante.',
+            'captura_url': '/capturas-tutoriales/4/inexistente.webp',
+            'posicion_x': 0.5,
+            'posicion_y': 0.5,
+            'elemento_html': None,
+            'texto_elemento': None,
+            'pagina_url': None,
+        },
+        {
+            'id': 92,
+            'tutorial_id': 4,
+            'orden': 2,
+            'instruccion': 'Segundo paso sin imagen disponible.',
+            'captura_url': '',
+            'posicion_x': 0.5,
+            'posicion_y': 0.5,
+            'elemento_html': None,
+            'texto_elemento': None,
+            'pagina_url': None,
+        },
+    ]
+    revisiones: list[dict] = []
+    objetos: dict[str, tuple[bytes, str]] = {}
+    fallar_subida = False
+    siguiente_paso_id = 10
+
+
+class API(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def enviar_json(self, datos, status=200):
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Headers', '*')
+        self.send_header('Access-Control-Allow-Methods', 'GET,POST,OPTIONS,PATCH,DELETE')
+        self.send_header('Vary', 'Origin')
+        self.end_headers()
+        if status != 204:
+            self.wfile.write(json.dumps(datos, ensure_ascii=False).encode())
+
+    def enviar_bytes(self, cuerpo: bytes, content_type: str, status=200):
+        self.send_response(status)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Headers', '*')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+    def do_OPTIONS(self):
+        self.enviar_json(None, 204)
+
+    def do_POST(self):
+        url = urlsplit(self.path)
+        largo = int(self.headers.get('Content-Length', '0'))
+        cuerpo = self.rfile.read(largo) if largo > 0 else b''
+
+        if url.path == '/auth/v1/token':
+            datos = json.loads(cuerpo)
+            revisor = datos['email'] == 'dos@example.invalid'
+            user = {
+                'id': str(UUID(int=2 if revisor else 1)),
+                'email': datos['email'],
+                'aud': 'authenticated',
+                'role': 'authenticated',
+                'app_metadata': {},
+                'user_metadata': {},
+                'created_at': FECHA,
+            }
+            self.enviar_json({
+                'user': user,
+                'access_token': 'sesion-local-dos' if revisor else 'sesion-local-uno',
+                'refresh_token': 'fixture',
+                'token_type': 'bearer',
+                'expires_in': 3600,
+            })
+            return
+
+        if url.path == '/auth/v1/logout':
+            self.enviar_json(None, 204)
+            return
+
+        if url.path.startswith('/storage/v1/object/sign/capturas-tutoriales/'):
+            objeto = url.path.removeprefix('/storage/v1/object/sign/capturas-tutoriales/')
+            if objeto not in EstadoSimulado.objetos:
+                self.enviar_json({'message': 'Object not found'}, 404)
+                return
+            self.enviar_json({'signedURL': f'/object/sign/capturas-tutoriales/{objeto}?token=firma-local'})
+            return
+
+        if url.path.startswith('/storage/v1/object/capturas-tutoriales/'):
+            if EstadoSimulado.fallar_subida:
+                self.enviar_json({'message': 'Fallo temporal simulado al guardar archivo'}, 500)
+                return
+            objeto = url.path.removeprefix('/storage/v1/object/capturas-tutoriales/')
+            EstadoSimulado.objetos[objeto] = (cuerpo, self.headers.get('Content-Type', 'image/webp'))
+            self.enviar_json({'Key': f'capturas-tutoriales/{objeto}'}, 200)
+            return
+
+        if '/rest/v1/rpc/' in url.path:
+            funcion = url.path.rsplit('/', 1)[-1]
+            params = json.loads(cuerpo)
+            if funcion == 'guardar_paso_tutorial':
+                paso_id = params.get('p_paso_id')
+                if paso_id is None:
+                    EstadoSimulado.siguiente_paso_id += 1
+                    nuevo = {
+                        'id': EstadoSimulado.siguiente_paso_id,
+                        'tutorial_id': params['p_tutorial_id'],
+                        'orden': len(EstadoSimulado.pasos) + 1,
+                        'instruccion': params['p_instruccion'],
+                        'captura_url': params['p_captura_url'],
+                        'posicion_x': params['p_posicion_x'],
+                        'posicion_y': params['p_posicion_y'],
+                        'elemento_html': params.get('p_elemento_html'),
+                        'texto_elemento': params.get('p_texto_elemento'),
+                        'pagina_url': params.get('p_pagina_url'),
+                    }
+                    EstadoSimulado.pasos.append(nuevo)
+                    self.enviar_json(nuevo)
+                    return
+                for paso in EstadoSimulado.pasos:
+                    if paso['id'] == paso_id:
+                        paso['instruccion'] = params['p_instruccion']
+                        paso['captura_url'] = params['p_captura_url']
+                        paso['posicion_x'] = params['p_posicion_x']
+                        paso['posicion_y'] = params['p_posicion_y']
+                        paso['elemento_html'] = params.get('p_elemento_html')
+                        paso['texto_elemento'] = params.get('p_texto_elemento')
+                        paso['pagina_url'] = params.get('p_pagina_url')
+                        self.enviar_json(paso)
+                        return
+                self.enviar_json({'message': 'El paso ya no está disponible.'}, 404)
+                return
+
+            if funcion == 'enviar_tutorial_revision':
+                EstadoSimulado.tutorial['estado'] = 'en_revision'
+                self.enviar_json(EstadoSimulado.tutorial)
+                return
+
+            if funcion == 'registrar_revision_tutorial':
+                EstadoSimulado.tutorial['estado'] = 'publicado' if params['p_resultado'] == 'Aprobado' else 'borrador'
+                rev = {
+                    'id': len(EstadoSimulado.revisiones) + 1,
+                    'tutorial_id': params['p_tutorial_id'],
+                    'revisor_id': 2,
+                    'resultado': params['p_resultado'],
+                    'observaciones': params.get('p_observaciones'),
+                    'fecha_revision': FECHA,
+                }
+                EstadoSimulado.revisiones.insert(0, rev)
+                self.enviar_json({'tutorial': EstadoSimulado.tutorial, 'revision': rev})
+                return
+
+        self.enviar_json({'message': 'Operación no soportada'}, 404)
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path.startswith('/storage/v1/object/sign/capturas-tutoriales/'):
+            objeto = url.path.removeprefix('/storage/v1/object/sign/capturas-tutoriales/')
+            if objeto not in EstadoSimulado.objetos:
+                self.enviar_json({'message': 'Not found'}, 404)
+                return
+            datos, ctype = EstadoSimulado.objetos[objeto]
+            self.enviar_bytes(datos, ctype, 200)
+            return
+
+        q = parse_qs(url.query)
+        tabla = url.path.split('/')[-1]
+        auth = self.headers.get('Authorization', '')
+        uno = auth.endswith('sesion-local-uno')
+        dos = auth.endswith('sesion-local-dos')
+
+        if tabla == 'usuarios':
+            self.enviar_json([{'id': 1 if uno else 2, 'rol': 'Creador' if uno else 'Revisor'}])
+        elif tabla == 'categorias':
+            self.enviar_json([{'id': 1, 'nombre': 'Herramientas'}])
+        elif tabla == 'pasos_tutorial':
+            tid = q.get('tutorial_id', [''])[0]
+            if tid == 'eq.4':
+                self.enviar_json(EstadoSimulado.pasos_rotos)
+            else:
+                self.enviar_json(sorted(EstadoSimulado.pasos, key=lambda p: p['orden']))
+        elif tabla == 'revisiones':
+            self.enviar_json(EstadoSimulado.revisiones)
+        elif tabla == 'tutoriales':
+            filas = [dict(EstadoSimulado.tutorial_roto)]
+            if uno or dos or EstadoSimulado.tutorial['estado'] == 'publicado':
+                filas.insert(0, dict(EstadoSimulado.tutorial))
+            if 'estado' in q:
+                filas = [f for f in filas if 'eq.' + f['estado'] == q['estado'][0]]
+            if 'id' in q:
+                filas = [f for f in filas if 'eq.' + str(f['id']) == q['id'][0]]
+            if 'pasos_tutorial(' in q.get('select', [''])[0]:
+                for f in filas:
+                    f['pasos_tutorial'] = (
+                        list(EstadoSimulado.pasos_rotos)
+                        if f['id'] == 4
+                        else sorted(EstadoSimulado.pasos, key=lambda p: p['orden'])
+                    )
+            self.enviar_json(filas)
+        else:
+            self.enviar_json({'message': 'No encontrado'}, 404)
+
+
+class Sitio(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@contextmanager
+def servidor(handler):
+    with ThreadingHTTPServer(('127.0.0.1', 0), handler) as http:
+        hilo = threading.Thread(target=http.serve_forever, daemon=True)
+        hilo.start()
+        try:
+            yield 'http://127.0.0.1:' + str(http.server_port)
+        finally:
+            http.shutdown()
+            hilo.join()
+
+
+def iniciar_sesion(pagina, base: str, correo: str):
+    pagina.goto(f'{base}/#/acceso')
+    pagina.locator('#correo-auth').fill(correo)
+    pagina.locator('#contrasena-auth').fill('clave-local-prueba')
+    pagina.locator('form button[type=submit]').click()
+    expect(pagina.get_by_role('button', name='Cerrar sesión')).to_be_visible()
+
+
+def medir_marca(pagina, esperado_x: float, esperado_y: float):
+    datos = pagina.evaluate("""() => {
+      const img = document.querySelector('.visor-paso-tarjeta .imagen-captura');
+      const marca = document.querySelector('.visor-paso-tarjeta .marca-clic');
+      const rImg = img.getBoundingClientRect();
+      const rMarca = marca.getBoundingClientRect();
+      const cx = rMarca.left + rMarca.width / 2;
+      const cy = rMarca.top + rMarca.height / 2;
+      return {
+        naturalWidth: img.naturalWidth,
+        x: (cx - rImg.left) / rImg.width,
+        y: (cy - rImg.top) / rImg.height,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    }""")
+    assert datos['naturalWidth'] > 0, datos
+    assert abs(datos['x'] - esperado_x) < 0.015, (datos, esperado_x)
+    assert abs(datos['y'] - esperado_y) < 0.015, (datos, esperado_y)
+    assert datos['scrollWidth'] <= datos['innerWidth'], datos
+
+
+def main():
+    CARPETA_CAPTURAS.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp, servidor(API) as api:
+        tmp_path = Path(tmp)
+        dist = tmp_path / 'dist'
+        img_esquina = tmp_path / 'captura_esquina.png'
+        img_centro = tmp_path / 'captura_centro.png'
+        img_esquina.write_bytes(crear_png_prueba(800, 480, (244, 246, 250), (36, 56, 170, 96, (80, 52, 139))))
+        img_centro.write_bytes(crear_png_prueba(800, 480, (248, 245, 252), (320, 200, 480, 270, (22, 120, 90))))
+
+        subprocess.run(
+            ['node', 'node_modules/vite/bin/vite.js', 'build', '--outDir', str(dist)],
+            cwd=RAIZ,
+            env={
+                **os.environ,
+                'VITE_SUPABASE_URL': api,
+                'VITE_SUPABASE_PUBLISHABLE_KEY': 'sb_publishable_fixture',
+            },
+            check=True,
+        )
+
+        with servidor(partial(Sitio, directory=str(dist))) as base, sync_playwright() as pw:
+            chrome_exe = os.getenv('CHROMIUM_EXE') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
+            print('Lanzando Chromium:', chrome_exe, flush=True)
+            navegador = pw.chromium.launch(executable_path=chrome_exe, args=['--no-sandbox'])
+            print('Chromium lanzado', flush=True)
+            ctx = navegador.new_context(viewport={'width': 1280, 'height': 900})
+            p = ctx.new_page()
+            errores: list[str] = []
+            p.on('pageerror', lambda e: errores.append(str(e)))
+
+            # 1. Creador edita el borrador, sube captura 1 y la marca en una esquina
+            iniciar_sesion(p, base, 'uno@example.invalid')
+            p.goto(f'{base}/#/tutoriales/2/editar')
+            expect(p.locator('#subtitulo-pasos-editor')).to_be_visible()
+
+            p.locator('#paso-instruccion').fill('Pulsa el botón morado en la esquina superior izquierda.')
+            p.locator('#paso-archivo-captura').set_input_files(str(img_esquina))
+            p.wait_for_function("() => { const img = document.querySelector('.marco-editable .imagen-captura'); return img && img.complete && img.naturalWidth === 800; }")
+            marco = p.locator('.marco-editable')
+            marco.locator('img').scroll_into_view_if_needed()
+            caja = marco.locator('img').bounding_box()
+            assert caja is not None
+            marco.locator('img').click(position={'x': caja['width'] * 0.13, 'y': caja['height'] * 0.16})
+            p.get_by_role('button', name='Agregar paso al borrador').click()
+            expect(p.get_by_text('Se guardó el paso 2.')).to_be_visible()
+
+            # 2. Captura 2: provocar fallo de subida, comprobar persistencia y reintentar
+            EstadoSimulado.fallar_subida = True
+            texto_paso3 = 'Haz clic en el botón verde ubicado en el centro.'
+            p.locator('#paso-instruccion').fill(texto_paso3)
+            p.locator('#paso-archivo-captura').set_input_files(str(img_centro))
+            p.wait_for_function("() => { const img = document.querySelector('.marco-editable .imagen-captura'); return img && img.complete && img.naturalWidth === 800; }")
+            marco = p.locator('.marco-editable')
+            marco.locator('img').scroll_into_view_if_needed()
+            caja = marco.locator('img').bounding_box()
+            assert caja is not None
+            marco.locator('img').click(position={'x': caja['width'] * 0.48, 'y': caja['height'] * 0.49})
+            marco.focus()
+            p.keyboard.press('ArrowRight')  # +0.02 con teclado -> ~0.50
+            p.get_by_role('button', name='Agregar paso al borrador').click()
+            expect(p.locator('#subtitulo-form-paso').locator('..').get_by_role('alert')).to_be_visible()
+            assert p.locator('#paso-instruccion').input_value() == texto_paso3
+            pos_x_actual = float(p.locator('#paso-pos-x').input_value())
+            assert abs(pos_x_actual - 0.50) < 0.015, f'pos_x_actual={pos_x_actual}'
+
+            EstadoSimulado.fallar_subida = False
+            p.get_by_role('button', name='Agregar paso al borrador').click()
+            expect(p.get_by_text('Se guardó el paso 3.')).to_be_visible()
+
+            # 3. Recargar, volver a abrir el borrador, verificar imágenes y tomar captura del editor
+            p.reload()
+            expect(p.locator('#subtitulo-pasos-editor')).to_contain_text('Pasos del borrador (3)')
+            p.wait_for_function("() => [...document.querySelectorAll('.lista-pasos .imagen-captura')].length === 3 && [...document.querySelectorAll('.lista-pasos .imagen-captura')].every(i => i.complete && i.naturalWidth > 0)")
+            p.get_by_role('button', name='Editar paso 2').click()
+            p.wait_for_function("() => { const img = document.querySelector('.marco-editable .imagen-captura'); return img && img.complete && img.naturalWidth > 0; }")
+            p.locator('#subtitulo-form-paso').scroll_into_view_if_needed()
+            p.screenshot(path=str(CARPETA_CAPTURAS / 'editor_paso_visual.png'), full_page=False)
+
+            p.get_by_role('button', name='Enviar tutorial a revisión').click()
+            expect(p.get_by_text('fue enviado a revisión correctamente', exact=False)).to_be_visible()
+
+            # 4. Revisor inspecciona los pasos visuales y aprueba
+            p.goto(f'{base}/#/acceso')
+            p.get_by_role('button', name='Cerrar sesión').click()
+            iniciar_sesion(p, base, 'dos@example.invalid')
+            p.goto(f'{base}/#/revisiones/2')
+            expect(p.get_by_text('Paso 1 de 3')).to_be_visible()
+            p.get_by_role('button', name='Siguiente').click()
+            expect(p.get_by_text('Paso 2 de 3')).to_be_visible()
+            p.wait_for_function("() => document.querySelector('.visor-paso-tarjeta .imagen-captura')?.naturalWidth > 0")
+            p.locator('#dictamen-aprobado').check()
+            p.get_by_role('button', name='Confirmar dictamen de revisión').click()
+            expect(p.get_by_text('fue aprobado y ahora está Publicado', exact=False)).to_be_visible()
+
+            # 5. Estudiante (sin sesión) recorre el tutorial en desktop y móvil
+            p.goto(f'{base}/#/acceso')
+            p.get_by_role('button', name='Cerrar sesión').click()
+            p.goto(f'{base}/#/tutoriales/2')
+            expect(p.get_by_text('Paso 1 de 3')).to_be_visible()
+            medir_marca(p, 0.30, 0.40)
+
+            p.get_by_role('button', name='Siguiente').click()
+            expect(p.get_by_text('Paso 2 de 3')).to_be_visible()
+            p.wait_for_function("() => document.querySelector('.visor-paso-tarjeta .imagen-captura')?.naturalWidth > 0")
+            medir_marca(p, 0.13, 0.16)
+            p.locator('.visor-pasos').scroll_into_view_if_needed()
+            p.screenshot(path=str(CARPETA_CAPTURAS / 'visor_paso_visual.png'), full_page=False)
+
+            p.get_by_role('button', name='Siguiente').click()
+            expect(p.get_by_text('Paso 3 de 3')).to_be_visible()
+            p.wait_for_function("() => document.querySelector('.visor-paso-tarjeta .imagen-captura')?.naturalWidth > 0")
+            medir_marca(p, 0.50, 0.49)
+
+            # Comprobar cambio de tamaño a móvil (390 px) y regreso con Anterior
+            p.set_viewport_size({'width': 390, 'height': 844})
+            medir_marca(p, 0.50, 0.49)
+            p.get_by_role('button', name='Anterior').click()
+            expect(p.get_by_text('Paso 2 de 3')).to_be_visible()
+            medir_marca(p, 0.13, 0.16)
+
+            # 6. Comprobar degradación limpia si falta una captura o falla la carga
+            p.set_viewport_size({'width': 1280, 'height': 900})
+            p.goto(f'{base}/#/tutoriales/4')
+            expect(p.get_by_text('Paso 1 de 2')).to_be_visible()
+            expect(p.get_by_text('Paso con enlace temporal faltante.')).to_be_visible()
+            p.get_by_role('button', name='Siguiente').click()
+            expect(p.get_by_text('Paso 2 de 2')).to_be_visible()
+            expect(p.get_by_text('Segundo paso sin imagen disponible.')).to_be_visible()
+
+            assert not errores, errores
+            navegador.close()
+            print('OK pasos visuales: subida WebP, fallo y reintento, recarga, revisor, visor desktop/movil y compatibilidad.')
+
+
+if __name__ == '__main__':
+    main()

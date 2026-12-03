@@ -13,6 +13,27 @@ export interface ErroresValidacionRevision {
   observaciones?: string;
 }
 
+export const PREFIJO_CAPTURA_BUCKET = '/capturas-tutoriales/';
+
+const PATRON_OBJETO_CAPTURA =
+  /^\/capturas-tutoriales\/([1-9]\d*\/[a-zA-Z0-9._-]+\.(?:webp|png|jpg|jpeg))$/;
+
+/**
+ * Devuelve la ruta interna `<tutorial_id>/<archivo>` únicamente si `capturaUrl`
+ * corresponde a una referencia estable del bucket privado de capturas.
+ */
+export function extraerObjetoBucket(
+  capturaUrl: string | null | undefined
+): string | null {
+  if (!capturaUrl) return null;
+  const limpio = capturaUrl.trim();
+  if (!limpio.startsWith(PREFIJO_CAPTURA_BUCKET) || limpio.includes('..')) {
+    return null;
+  }
+  const coincidencia = PATRON_OBJETO_CAPTURA.exec(limpio);
+  return coincidencia ? coincidencia[1] : null;
+}
+
 // Acepta únicamente rutas relativas internas seguras (/ruta, nunca //externo ni /\)
 // o direcciones absolutas con protocolo http: o https: (bloquea javascript:, data:, vbscript:, file:).
 export function esUrlORutaValida(valor: string): boolean {
