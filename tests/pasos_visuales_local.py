@@ -192,6 +192,24 @@ class API(BaseHTTPRequestHandler):
         if '/rest/v1/rpc/' in url.path:
             funcion = url.path.rsplit('/', 1)[-1]
             params = json.loads(cuerpo)
+            if funcion == 'sincronizar_borrador_offline':
+                tutorial = EstadoSimulado.tutorial
+                if (tutorial['estado'] != 'borrador' or
+                        params['p_fecha_esperada'] != tutorial['fecha_actualizacion']):
+                    self.enviar_json({'estado': 'conflicto'})
+                    return
+                tutorial.update(params['p_datos'], fecha_actualizacion='2026-12-02T14:31:00Z')
+                for paso in params['p_pasos']:
+                    if paso['id'] < 0:
+                        EstadoSimulado.siguiente_paso_id += 1
+                        paso['id'] = EstadoSimulado.siguiente_paso_id
+                        EstadoSimulado.pasos.append(paso)
+                    else:
+                        existente = next(item for item in EstadoSimulado.pasos if item['id'] == paso['id'])
+                        existente.update(paso)
+                self.enviar_json({'estado': 'sincronizado', 'tutorial': tutorial, 'pasos': EstadoSimulado.pasos})
+                return
+
             if funcion == 'guardar_paso_tutorial':
                 paso_id = params.get('p_paso_id')
                 if paso_id is None:
@@ -321,6 +339,10 @@ def iniciar_sesion(pagina, base: str, correo: str):
 
 
 def medir_marca(pagina, esperado_x: float, esperado_y: float):
+    pagina.wait_for_function("""() => {
+      const imagen = document.querySelector('.visor-paso-tarjeta .imagen-captura');
+      return imagen && imagen.complete && imagen.naturalWidth > 0;
+    }""")
     datos = pagina.evaluate("""() => {
       const img = document.querySelector('.visor-paso-tarjeta .imagen-captura');
       const marca = document.querySelector('.visor-paso-tarjeta .marca-clic');
@@ -411,7 +433,7 @@ def main():
             p.get_by_role('button', name='Agregar paso al borrador').click()
             expect(p.get_by_text('Se guardó el paso 3.')).to_be_visible()
 
-            # 3. Recargar, volver a abrir el borrador, verificar imágenes y tomar captura del editor
+            # 3. Recargar y verificar las imágenes guardadas
             p.reload()
             expect(p.locator('#subtitulo-pasos-editor')).to_contain_text('Pasos del borrador (3)')
             p.wait_for_function("() => [...document.querySelectorAll('.lista-pasos .imagen-captura')].length === 3 && [...document.querySelectorAll('.lista-pasos .imagen-captura')].every(i => i.complete && i.naturalWidth > 0)")
@@ -467,9 +489,76 @@ def main():
             expect(p.get_by_text('Paso 2 de 2')).to_be_visible()
             expect(p.get_by_text('Segundo paso sin imagen disponible.')).to_be_visible()
 
+            # 7. Guardar sobre la copia local y recargar con el navegador sin red.
+            EstadoSimulado.tutorial['estado'] = 'borrador'
+            p.set_viewport_size({'width': 390, 'height': 844})
+            iniciar_sesion(p, base, 'uno@example.invalid')
+            p.goto(f'{base}/#/tutoriales/2/editar')
+            expect(p.locator('#subtitulo-pasos-editor')).to_be_visible()
+            assert p.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+            p.wait_for_function('navigator.serviceWorker.controller !== null')
+            titulo_servidor = EstadoSimulado.tutorial['titulo']
+            texto_servidor = EstadoSimulado.pasos[0]['instruccion']
+            ctx.set_offline(True)
+            p.wait_for_function('!navigator.onLine')
+            p.locator('#editor-titulo').fill('Borrador editado sin conexión')
+            p.locator('#editor-descripcion').focus()
+            p.keyboard.press('Tab')
+            expect(p.get_by_role('button', name='Guardar datos del borrador')).to_be_focused()
+            p.keyboard.press('Enter')
+            expect(p.get_by_text('Datos generales guardados en este dispositivo.')).to_be_visible()
+            p.get_by_role('button', name='Editar paso 1', exact=True).click()
+            p.locator('#paso-instruccion').fill('Instrucción editada sin conexión.')
+            p.locator('#subtitulo-form-paso').locator('..').get_by_role('button', name='Guardar cambios').click()
+            expect(p.get_by_text('Paso guardado en este dispositivo.')).to_be_visible()
+
+            p.reload()
+            expect(p.locator('#editor-titulo')).to_have_value('Borrador editado sin conexión')
+            expect(p.locator('.lista-pasos')).to_contain_text('Instrucción editada sin conexión.')
+            expect(p.get_by_text('Pendiente:', exact=True)).to_be_visible()
+            assert EstadoSimulado.tutorial['titulo'] == titulo_servidor
+            assert EstadoSimulado.pasos[0]['instruccion'] == texto_servidor
+
+            ctx.set_offline(False)
+            expect(p.get_by_text('Cambios sincronizados con Supabase.')).to_be_visible()
+            expect(p.get_by_text('Pendiente:', exact=True)).to_have_count(0)
+            assert EstadoSimulado.tutorial['titulo'] == 'Borrador editado sin conexión'
+            assert EstadoSimulado.pasos[0]['instruccion'] == 'Instrucción editada sin conexión.'
+
+            # 8. Un cambio remoto impide aplicar una edición hecha sobre una versión anterior.
+            ctx.set_offline(True)
+            p.wait_for_function('!navigator.onLine')
+            p.locator('#editor-titulo').fill('Edición local en conflicto')
+            p.get_by_role('button', name='Guardar datos del borrador').click()
+            expect(p.get_by_text('Pendiente:', exact=True)).to_be_visible()
+            EstadoSimulado.tutorial.update(
+                titulo='Edición del servidor', fecha_actualizacion='2026-12-02T14:32:00Z'
+            )
+            ctx.set_offline(False)
+            expect(p.get_by_text('Conflicto:', exact=True)).to_be_visible()
+            expect(p.locator('#editor-titulo')).to_have_value('Edición local en conflicto')
+            assert EstadoSimulado.tutorial['titulo'] == 'Edición del servidor'
+            p.reload()
+            expect(p.get_by_text('Conflicto:', exact=True)).to_be_visible()
+            expect(p.locator('#editor-titulo')).to_have_value('Edición local en conflicto')
+            expect(p.get_by_role('button', name='Enviar tutorial a revisión')).to_be_disabled()
+            p.once('dialog', lambda dialogo: dialogo.accept())
+            p.get_by_role('button', name='Cargar versión del servidor').click()
+            expect(p.locator('#editor-titulo')).to_have_value('Edición del servidor')
+            expect(p.get_by_text('Conflicto:', exact=True)).to_have_count(0)
+            p.goto(f'{base}/#/acceso')
+            p.get_by_role('button', name='Cerrar sesión').click()
+            iniciar_sesion(p, base, 'dos@example.invalid')
+            p.goto(f'{base}/#/tutoriales/2/editar')
+            expect(p.get_by_text('Acceso denegado:', exact=False)).to_be_visible()
+            ctx.set_offline(True)
+            p.reload()
+            expect(p.get_by_text('Abra este borrador con conexión', exact=False)).to_be_visible()
+            expect(p.locator('#editor-titulo')).to_have_count(0)
+
             assert not errores, errores
             navegador.close()
-            print('OK pasos visuales: subida WebP, fallo y reintento, recarga, revisor, visor desktop/movil y compatibilidad.')
+            print('OK pasos visuales y borrador offline: recarga, sincronización, conflicto y separación por cuenta.')
 
 
 if __name__ == '__main__':
