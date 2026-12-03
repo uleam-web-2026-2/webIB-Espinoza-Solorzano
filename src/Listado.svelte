@@ -9,6 +9,7 @@
   let {
     tutoriales,
     filtro,
+    busqueda = $bindable(""),
     cargando,
     error,
     cambiandoId,
@@ -21,6 +22,7 @@
   }: {
     tutoriales: TutorialConCategoria[];
     filtro: FiltroTutorial;
+    busqueda: string;
     cargando: boolean;
     error: string;
     cambiandoId: number | null;
@@ -35,13 +37,24 @@
     ) => Promise<void>;
   } = $props();
 
-  let busqueda = $state("");
-  let consulta = $derived(busqueda.trim().toLocaleLowerCase("es"));
-  let tutorialesFiltrados = $derived(
-    (filtro === "todos"
-      ? tutoriales
-      : tutoriales.filter((tutorial) => tutorial.estado === filtro)).filter(t => [t.titulo, t.categorias?.nombre].some(valor => valor?.toLocaleLowerCase("es").includes(consulta))),
-  );
+  let entradaBusqueda = $state<HTMLInputElement>();
+  let filtroActivo = $derived(sesion.actual ? filtro : "todos");
+  let consulta = $derived(normalizarBusqueda(busqueda));
+  let tutorialesFiltrados = $derived(tutoriales.filter((tutorial) =>
+    (filtroActivo === "todos" || tutorial.estado === filtroActivo) &&
+    [tutorial.titulo, tutorial.categorias?.nombre ?? ""].some((texto) =>
+      normalizarBusqueda(texto).includes(consulta),
+    ),
+  ));
+
+  function normalizarBusqueda(texto: string): string {
+    return texto.trim().toLocaleLowerCase("es").normalize("NFD").replace(/\p{M}/gu, "");
+  }
+
+  function limpiarBusqueda(): void {
+    busqueda = "";
+    entradaBusqueda?.focus();
+  }
 </script>
 
 <section aria-labelledby="titulo-listado">
@@ -66,26 +79,33 @@
     {/if}
   </p>
 
-  <search aria-label="Filtrar tutoriales" class="buscador-biblioteca">
-    <div class="grupo-campo"><label for="buscar-tutorial">Buscar por título o categoría</label>
-      <input id="buscar-tutorial" type="search" bind:value={busqueda} />
+  <search aria-label="Buscar tutoriales" class="buscador-biblioteca">
+    <div class="grupo-campo campo-busqueda">
+      <label for="buscar-tutorial">Buscar por título o categoría</label>
+      <div class="entrada-busqueda">
+        <input id="buscar-tutorial" type="search" bind:value={busqueda} bind:this={entradaBusqueda} />
+        {#if busqueda}
+          <button type="button" class="boton-secundario" onclick={limpiarBusqueda}>Limpiar</button>
+        {/if}
+      </div>
     </div>
-    <div class="grupo-campo filtro-barra">
-      <label for="filtro-estado">Filtrar por estado</label>
-
-      <select
-        id="filtro-estado"
-        name="filtro-estado"
-        value={filtro}
-        onchange={(evento) =>
-          alCambiarFiltro(evento.currentTarget.value as FiltroTutorial)}
-      >
-        <option value="todos">Todos</option>
-        <option value="borrador">Borrador</option>
-        <option value="en_revision">En revisión</option>
-        <option value="publicado">Publicado</option>
-      </select>
-    </div>
+    {#if sesion.actual}
+      <div class="grupo-campo filtro-barra">
+        <label for="filtro-estado">Filtrar por estado</label>
+        <select
+          id="filtro-estado"
+          name="filtro-estado"
+          value={filtro}
+          onchange={(evento) =>
+            alCambiarFiltro(evento.currentTarget.value as FiltroTutorial)}
+        >
+          <option value="todos">Todos</option>
+          <option value="borrador">Borrador</option>
+          <option value="en_revision">En revisión</option>
+          <option value="publicado">Publicado</option>
+        </select>
+      </div>
+    {/if}
   </search>
 
   {#if mensajeCambio}
@@ -132,12 +152,14 @@
   {:else if tutorialesFiltrados.length === 0}
     <div role="status" class="bloque-estado">
       <p>
-        Ningún tutorial coincide con la búsqueda y el filtro seleccionados.
+        {sesion.actual
+          ? "Ningún tutorial coincide con la búsqueda y el filtro seleccionados."
+          : "Ningún tutorial coincide con la búsqueda."}
       </p>
     </div>
   {:else}
     {#if !sesion.actual}
-      <p class="conteo-resultados">{tutorialesFiltrados.length} {tutorialesFiltrados.length === 1 ? "resultado" : "resultados"}</p>
+      <p class="conteo-resultados" role="status">{tutorialesFiltrados.length} {tutorialesFiltrados.length === 1 ? "resultado" : "resultados"}</p>
       <div class="fichas">
         {#each tutorialesFiltrados as tutorial (tutorial.id)}<FichaTutorial {tutorial} />{/each}
       </div>

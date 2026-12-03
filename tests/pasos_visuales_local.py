@@ -113,6 +113,7 @@ class EstadoSimulado:
     objetos: dict[str, tuple[bytes, str]] = {}
     fallar_subida = False
     siguiente_paso_id = 10
+    espera_paquete: threading.Event | None = None
 
 
 class API(BaseHTTPRequestHandler):
@@ -293,6 +294,10 @@ class API(BaseHTTPRequestHandler):
                 self.enviar_json(sorted(EstadoSimulado.pasos, key=lambda p: p['orden']))
         elif tabla == 'revisiones':
             self.enviar_json(EstadoSimulado.revisiones)
+        elif tabla == 'paquetes_practica':
+            if espera := EstadoSimulado.espera_paquete:
+                espera.wait(timeout=12)
+            self.enviar_json([])
         elif tabla == 'tutoriales':
             filas = [dict(EstadoSimulado.tutorial_roto)]
             if uno or dos or EstadoSimulado.tutorial['estado'] == 'publicado':
@@ -459,6 +464,36 @@ def main():
             # 5. Estudiante (sin sesión) recorre el tutorial en desktop y móvil
             p.goto(f'{base}/#/acceso')
             p.get_by_role('button', name='Cerrar sesión').click()
+            p.evaluate("localStorage.setItem('tutorhub.filtro.estado', 'borrador')")
+            p.goto(f'{base}/#/')
+            p.reload()
+            expect(p.get_by_text('2 resultados', exact=True)).to_be_visible()
+            expect(p.get_by_label('Filtrar por estado')).to_have_count(0)
+            buscar = p.get_by_role('searchbox', name='Buscar por título o categoría')
+            buscar.fill('guia de respaldo')
+            expect(p.get_by_text('1 resultado', exact=True)).to_be_visible()
+            p.get_by_role('link', name='Abrir tutorial: Guía de respaldo', exact=False).click()
+            p.get_by_role('button', name='Volver al listado').click()
+            expect(buscar).to_have_value('guia de respaldo')
+            p.get_by_role('button', name='Limpiar', exact=True).click()
+            expect(buscar).to_be_focused()
+            expect(p.get_by_text('2 resultados', exact=True)).to_be_visible()
+            p.set_viewport_size({'width': 390, 'height': 844})
+            fichas = p.locator('.ficha-tutorial')
+            assert fichas.nth(0).bounding_box()['x'] == fichas.nth(1).bounding_box()['x']
+            assert p.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+            espera_paquete = threading.Event()
+            EstadoSimulado.espera_paquete = espera_paquete
+            try:
+                p.get_by_role('link', name='Abrir tutorial: Configurar Git', exact=False).click()
+                p.get_by_role('button', name='Ir a los pasos').click(timeout=4000)
+                expect(p.get_by_role('heading', name='Pasos del tutorial')).to_be_focused()
+                assert not espera_paquete.is_set()
+            finally:
+                espera_paquete.set()
+                EstadoSimulado.espera_paquete = None
+            p.set_viewport_size({'width': 1280, 'height': 900})
             p.goto(f'{base}/#/tutoriales/2')
             expect(p.get_by_text('Paso 1 de 3')).to_be_visible()
             medir_marca(p, 0.30, 0.40)
@@ -468,8 +503,12 @@ def main():
             p.wait_for_function("() => document.querySelector('.visor-paso-tarjeta .imagen-captura')?.naturalWidth > 0")
             medir_marca(p, 0.13, 0.16)
 
-            p.get_by_role('button', name='Siguiente').click()
+            siguiente = p.get_by_role('button', name='Siguiente')
+            siguiente.focus()
+            p.keyboard.press('Enter')
             expect(p.get_by_text('Paso 3 de 3')).to_be_visible()
+            expect(siguiente).to_be_disabled()
+            expect(siguiente).to_be_focused()
             p.wait_for_function("() => document.querySelector('.visor-paso-tarjeta .imagen-captura')?.naturalWidth > 0")
             medir_marca(p, 0.50, 0.49)
 
