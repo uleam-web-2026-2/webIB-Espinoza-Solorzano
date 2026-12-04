@@ -1,5 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AlignLeft from '@lucide/svelte/icons/align-left';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import Check from '@lucide/svelte/icons/check';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import Layers from '@lucide/svelte/icons/layers';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import Tag from '@lucide/svelte/icons/tag';
   import AsistenteTutorial from './AsistenteTutorial.svelte';
   import type { SugerenciaTutorial } from './asistente';
   import { traducirErrorUsuario } from './errores';
@@ -85,9 +92,12 @@
     }
   }
 
+  let sugerenciaAplicada = $state(false);
+
   function aplicarSugerencia(sugerencia: SugerenciaTutorial): void {
     titulo = sugerencia.titulo;
     descripcion = sugerencia.descripcion;
+    sugerenciaAplicada = true;
 
     const borrador = {
       propietario: sesion.actual?.user.id ?? null,
@@ -298,6 +308,7 @@
       formato = '';
       descripcion = '';
       submitted = false;
+      sugerenciaAplicada = false;
 
       onTutorialCreado?.();
     } catch (err) {
@@ -312,7 +323,9 @@
 </script>
 
 <section class="nuevo-tutorial" aria-labelledby="titulo-principal">
-  <p class="guia-borrador">Guarde los datos del tutorial para abrir el editor y agregar sus pasos.</p>
+  <p class="guia-borrador">
+    Completa los datos iniciales para crear tu tutorial en estado <strong>Borrador</strong> y pasar luego al editor de pasos.
+  </p>
 
   {#if !sesion.cargando && !sesion.actual}
     <p class="mensaje-aviso" role="status">
@@ -345,14 +358,37 @@
     onAplicar={aplicarSugerencia}
   />
 
-  <form class="panel-creacion"
+  <form
+    class="panel-creacion"
     onsubmit={handleSubmit}
     oninput={guardarBorrador}
     novalidate
-    aria-labelledby="titulo-principal"
+    aria-labelledby="titulo-formulario-creacion"
   >
+    <header class="cabecera-formulario-cuenta">
+      <span class="icono-formulario-cuenta" aria-hidden="true">
+        <FileText size={22} />
+      </span>
+      <div>
+        <h2 id="titulo-formulario-creacion">Datos del nuevo tutorial</h2>
+        <p>Puedes llenar los campos manualmente o ajustar la sugerencia del asistente.</p>
+      </div>
+    </header>
+
+    {#if sugerenciaAplicada}
+      <p class="aviso-sugerencia-aplicada" role="status">
+        <Sparkles size={16} aria-hidden="true" />
+        <span>
+          Título y descripción rellenados desde el asistente. Elige <strong>Categoría</strong> y <strong>Formato</strong> y pulsa <strong>Crear tutorial en borrador</strong> para guardar.
+        </span>
+      </p>
+    {/if}
+
     <div class="grupo-campo">
-      <label for="titulo">Título del tutorial (obligatorio)</label>
+      <label class="etiqueta-campo" for="titulo">
+        <FileText size={16} aria-hidden="true" />
+        <span>Título del tutorial (obligatorio)</span>
+      </label>
       <input
         bind:this={inputTitulo}
         id="titulo"
@@ -373,7 +409,10 @@
 
     <div class="fila-dos-columnas">
       <div class="grupo-campo">
-        <label for="categoria">Categoría (obligatorio)</label>
+        <label class="etiqueta-campo" for="categoria">
+          <Tag size={16} aria-hidden="true" />
+          <span>Categoría (obligatorio)</span>
+        </label>
         <select
           bind:this={selectCategoria}
           id="categoria"
@@ -400,7 +439,10 @@
       </div>
 
       <div class="grupo-campo">
-        <label for="formato">Formato (obligatorio)</label>
+        <label class="etiqueta-campo" for="formato">
+          <Layers size={16} aria-hidden="true" />
+          <span>Formato (obligatorio)</span>
+        </label>
         <select
           bind:this={selectFormato}
           id="formato"
@@ -425,7 +467,10 @@
     </div>
 
     <div class="grupo-campo">
-      <label for="descripcion">Descripción o resumen (opcional)</label>
+      <label class="etiqueta-campo" for="descripcion">
+        <AlignLeft size={16} aria-hidden="true" />
+        <span>Descripción o resumen (opcional)</span>
+      </label>
       <textarea
         id="descripcion"
         name="descripcion"
@@ -434,9 +479,15 @@
       ></textarea>
     </div>
 
-    <button type="submit" disabled={procesando}>
-      {procesando ? 'Guardando...' : 'Crear tutorial en borrador'}
-    </button>
+    <div class="pie-creacion">
+      <p class="nota-guardado">
+        Esta acción guarda el tutorial en tu cuenta en estado <strong>Borrador</strong> (no se publica todavía).
+      </p>
+      <button type="submit" class="btn-guardar-borrador" disabled={procesando}>
+        <Check size={17} aria-hidden="true" />
+        <span>{procesando ? 'Guardando...' : 'Crear tutorial en borrador'}</span>
+      </button>
+    </div>
 
     {#if errorServidor}
       <p class="mensaje-error" role="alert">
@@ -448,11 +499,94 @@
       <div class="mensaje-exito" role="status">
         <p>{mensajeExito}</p>
         {#if idRecienCreado !== null}
-          <p>
-            Continúe ahora en <a href={`#/tutoriales/${idRecienCreado}/editar`}>Editar borrador y agregar pasos</a> o vuelva a la <a href="#/">biblioteca</a>.
+          <p class="enlaces-exito">
+            <a class="enlace-boton" href={`#/tutoriales/${idRecienCreado}/editar`}>
+              <span>Editar borrador y agregar pasos</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </a>
+            <a href="#/">Volver a la biblioteca</a>
           </p>
         {/if}
       </div>
     {/if}
   </form>
 </section>
+
+<style>
+  .panel-creacion {
+    border-radius: 0.75rem;
+  }
+
+  .etiqueta-campo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 650;
+    color: var(--biblioteca-tinta, #161932);
+  }
+
+  .fila-dos-columnas {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+
+  @media (min-width: 36rem) {
+    .fila-dos-columnas {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .aviso-sugerencia-aplicada {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin: 0 0 1rem 0;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid #166534;
+    border-radius: 0.5rem;
+    background-color: #f0fdf4;
+    color: #14532d;
+    font-size: 0.9rem;
+  }
+
+  .aviso-sugerencia-aplicada :global(svg) {
+    flex: none;
+    margin-top: 0.15rem;
+  }
+
+  .pie-creacion {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--biblioteca-linea, #dce0ef);
+  }
+
+  .nota-guardado {
+    margin: 0;
+    font-size: 0.88rem;
+    color: #474e6b;
+  }
+
+  .btn-guardar-borrador {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 2.8rem;
+    padding: 0.65rem 1.25rem;
+    border-radius: 0.5rem;
+    font-weight: 700;
+  }
+
+  .enlaces-exito {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem;
+    margin-top: 0.65rem;
+  }
+</style>
