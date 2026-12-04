@@ -14,6 +14,8 @@
 
 > Nota para quien aplica la prueba: leer o entregar las tareas exactamente como están redactadas, sin mencionar nombres de botones, enlaces ni rutas.
 
+> Preparar el [enlace de pruebas](https://webib-espinoza-solorzano.onrender.com/?ref=pruebas-hito3) para las cinco sesiones. El origen `pruebas-hito3` permite distinguir esas llegadas de las que genere la difusión pública. Para la tarea 4, facilitar los datos de la tarjeta simulada documentados en la [hoja del Hito 3](../../hito3_hoja.md#5-el-contrato-del-módulo-de-pago).
+
 1. **Tarea 1 · Consultar una guía técnica**  
    Entra al sitio de TutorHub desde el enlace que recibiste, busca una guía sobre cómo configurar Git y revisa la explicación de los pasos que contiene.
 
@@ -23,8 +25,8 @@
 3. **Tarea 3 · Preparar una guía nueva para revisión**  
    Con tu sesión iniciada, crea un borrador de guía técnica sobre un tema de estudio, agrégale al menos un paso con su instrucción y déjalo enviado para que un profesor o revisor lo evalúe.
 
-4. **Tarea 4 · Usar el descuento de bienvenida en una guía de pago**  
-   Abre el sitio usando el enlace promocional compartido, ubica una guía que tenga costo y completa el pago simulado con la tarjeta de prueba verificando que se aplique el descuento.
+4. **Tarea 4 · Usar el descuento de bienvenida en un paquete de práctica**
+   Abre el sitio usando el enlace promocional compartido, localiza el paquete de práctica de la guía de Git y completa el pago simulado con la tarjeta de prueba. Comprueba que se aplique el descuento.
 
 ---
 
