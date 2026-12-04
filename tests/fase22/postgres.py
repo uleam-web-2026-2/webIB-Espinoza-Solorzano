@@ -3,9 +3,10 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg2
+from psycopg2.extras import Json
 
 if (os.environ.get('PGHOST') != '127.0.0.1' or
         os.environ.get('PGDATABASE') != 'tutorhub_22_pruebas'):
@@ -156,3 +157,35 @@ with (closing(conectar()) as admin, closing(conectar(1)) as autor,
     assert valor(admin,'select count(*) from revisiones')==2
     assert valor(admin,'select estado from tutoriales where id=%s',(t,))=='publicado'
     print('OK devolución, aislamiento del historial, rollback integral y dictamen único')
+
+    sincronizar = 'select public.sincronizar_borrador_offline(%s,%s,%s,%s,%s)'
+    borrador = valor(autor, """insert into tutoriales(titulo,formato,categoria_id,autor_id)
+                    values('Borrador offline','paso-a-paso',1,1) returning id""")
+    paso = valor(autor, guardar, (borrador, None, 'Paso original'))
+    version = valor(autor, 'select fecha_actualizacion from tutoriales where id=%s', (borrador,))
+    autor.commit()
+    datos = Json({'titulo': 'Edición local', 'formato': 'paso-a-paso', 'categoria_id': 1})
+    editado = {**paso, 'instruccion': 'Paso editado'}
+    nuevo = {**paso, 'id': -1, 'orden': 2, 'instruccion': 'Paso nuevo'}
+    operacion = str(uuid4())
+    args = (borrador, version, operacion, datos, Json([editado, nuevo]))
+    denegado(otro, sincronizar, args, '42501')
+    denegado(revisor, sincronizar, args, '42501')
+    invalido = {**nuevo, 'captura_url': ''}
+    denegado(autor, sincronizar, (*args[:-1], Json([editado, invalido])), '22023')
+    assert valor(autor, 'select titulo from tutoriales where id=%s', (borrador,)) == 'Borrador offline'
+    assert valor(autor, 'select instruccion from pasos_tutorial where id=%s', (paso['id'],)) == 'Paso original'
+    autor.commit()
+    resultado = valor(autor, sincronizar, args)
+    assert resultado['estado'] == 'sincronizado'
+    assert [p['instruccion'] for p in resultado['pasos']] == ['Paso editado', 'Paso nuevo']
+    assert resultado['pasos'][1]['id'] > 0
+    autor.commit()
+    assert valor(autor, sincronizar, args) == resultado
+    autor.commit()
+    valor(autor, guardar, (borrador, paso['id'], 'Paso editado en el servidor'))
+    autor.commit()
+    assert valor(autor, sincronizar, args) == {'estado': 'conflicto'}
+    assert valor(autor, 'select instruccion from pasos_tutorial where id=%s', (paso['id'],)) == 'Paso editado en el servidor'
+    autor.commit()
+    print('OK sincronización offline: autoría, atomicidad, reintento y conflicto por edición remota')

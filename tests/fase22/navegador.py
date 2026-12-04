@@ -31,6 +31,9 @@ class API(BaseHTTPRequestHandler):
     red = True
     pausar_listado = False
     rpc_recibidas = []
+    asistente_falla = False
+    asistente_peticiones = []
+    tutoriales_creados = []
     def log_message(self, *args):
         pass
     def respuesta(self, datos, status=200):
@@ -56,6 +59,33 @@ class API(BaseHTTPRequestHandler):
             self.respuesta(dict(user=user,access_token='sesion-local-dos' if revisor else 'sesion-local-uno',
                                 refresh_token='solo-fixture',token_type='bearer',expires_in=3600))
         elif url.path=='/auth/v1/logout': self.respuesta(None,204)
+        elif url.path=='/functions/v1/asistente-tutorial':
+            largo=int(self.headers.get('Content-Length','0'))
+            datos=json.loads(self.rfile.read(largo)) if largo>0 else {}
+            auth=self.headers.get('Authorization','')
+            API.asistente_peticiones.append((auth,datos))
+            if auth.endswith('sesion-local-dos'):
+                self.respuesta({'error':'El asistente está disponible para cuentas con rol Creador.'},403)
+            elif not auth.endswith('sesion-local-uno'):
+                self.respuesta({'error':'Inicia sesión para usar el asistente de IA.'},401)
+            elif API.asistente_falla:
+                self.respuesta({'error':'El servicio de sugerencias no respondió correctamente. Puedes completar el tutorial manualmente.'},503)
+            else:
+                self.respuesta({'titulo':'Ramas en Git desde VS Code',
+                                'descripcion':'Aprende a crear una rama y publicar cambios sin afectar main.'})
+        elif url.path=='/rest/v1/tutoriales':
+            largo=int(self.headers.get('Content-Length','0'))
+            datos=json.loads(self.rfile.read(largo)) if largo>0 else {}
+            auth=self.headers.get('Authorization','')
+            if not auth.endswith('sesion-local-uno'):
+                self.respuesta({'message':'permission denied'},403)
+            else:
+                creado={**tutorial(4,datos['titulo'],'borrador'),
+                        'descripcion':datos.get('descripcion'),
+                        'formato':datos['formato'],
+                        'categoria_id':datos['categoria_id']}
+                API.tutoriales_creados.append(creado)
+                self.respuesta([creado],201)
         elif '/rest/v1/rpc/' in url.path:
             funcion=url.path.rsplit('/',1)[-1]
             params=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -187,6 +217,52 @@ with tempfile.TemporaryDirectory() as dist, servidor(API) as api:
         p.get_by_role('button',name='Reintentar historial').click()
         expect(p.get_by_text('Este tutorial todavía no tiene dictámenes registrados.')).to_be_visible()
         ir(p,base,'nuevo')
+        p.locator('#titulo').fill('Mi borrador previo')
+        p.locator('#descripcion').fill('Descripción escrita por el usuario')
+        p.locator('#idea-asistente').fill('Cómo crear una rama en Git desde VS Code')
+        p.get_by_role('button',name='Generar sugerencia').click()
+        expect(p.get_by_role('heading',name='Propuesta sugerida')).to_be_visible()
+        expect(p.get_by_text('Ramas en Git desde VS Code')).to_be_visible()
+        expect(p.get_by_text('Aprende a crear una rama y publicar cambios sin afectar main.')).to_be_visible()
+        expect(p.locator('#titulo')).to_have_value('Mi borrador previo')
+        expect(p.locator('#descripcion')).to_have_value('Descripción escrita por el usuario')
+        assert len(API.tutoriales_creados)==0
+        assert len(API.asistente_peticiones)==1 and API.asistente_peticiones[0][0]=='Bearer sesion-local-uno'
+
+        p.get_by_role('button',name='Aplicar al formulario').click()
+        expect(p.get_by_text('Ya escribiste contenido en el formulario',exact=False)).to_be_visible()
+        expect(p.get_by_role('button',name='Sí, reemplazar contenido')).to_be_visible()
+        expect(p.get_by_role('button',name='Cancelar y conservar mi texto')).to_be_visible()
+        expect(p.locator('#titulo')).to_have_value('Mi borrador previo')
+        expect(p.locator('#descripcion')).to_have_value('Descripción escrita por el usuario')
+        assert len(API.tutoriales_creados)==0
+        p.get_by_role('button',name='Cancelar y conservar mi texto').click()
+        expect(p.get_by_role('button',name='Sí, reemplazar contenido')).to_have_count(0)
+        expect(p.locator('#titulo')).to_have_value('Mi borrador previo')
+        expect(p.locator('#descripcion')).to_have_value('Descripción escrita por el usuario')
+        assert len(API.tutoriales_creados)==0
+
+        p.get_by_role('button',name='Aplicar al formulario').click()
+        p.get_by_role('button',name='Sí, reemplazar contenido').click()
+        expect(p.locator('#titulo')).to_have_value('Ramas en Git desde VS Code')
+        expect(p.locator('#descripcion')).to_have_value('Aprende a crear una rama y publicar cambios sin afectar main.')
+        expect(p.locator('#titulo')).to_be_focused()
+        assert len(API.tutoriales_creados)==0
+
+        API.asistente_falla=True
+        p.locator('#idea-asistente').fill('Segunda idea cuando falla el asistente')
+        p.get_by_role('button',name='Generar sugerencia').click()
+        expect(p.locator('.asistente-alerta[role="alert"]')).to_contain_text('El servicio de sugerencias no respondió correctamente. Puedes completar el tutorial manualmente.')
+        p.locator('#titulo').fill('Tutorial guardado manualmente tras fallo del asistente')
+        p.locator('#categoria').select_option('1')
+        p.locator('#formato').select_option('paso-a-paso')
+        p.locator('#descripcion').fill('Escrito manualmente aunque la IA falló.')
+        p.get_by_role('button',name='Crear tutorial en borrador').click()
+        expect(p.get_by_text('se guardó como borrador.',exact=False)).to_be_visible()
+        assert len(API.tutoriales_creados)==1
+        assert API.tutoriales_creados[0]['titulo']=='Tutorial guardado manualmente tras fallo del asistente'
+        API.asistente_falla=False
+
         p.locator('#titulo').fill('Texto exclusivo de la cuenta uno')
 
         otra=ctx.new_page()
@@ -259,5 +335,5 @@ with tempfile.TemporaryDirectory() as dist, servidor(API) as api:
         expect(p.get_by_role('alert')).to_be_visible()
         assert not errores, errores
         navegador.close()
-        print('OK seis vistas, foco, reflujo, roles, 403, dos pestañas, logout, cambio de cuenta y lectura pública offline.')
+        print('OK seis vistas, asistente de IA, foco, reflujo, roles, 403, dos pestañas, logout, cambio de cuenta y lectura pública offline.')
         if os.getenv('AXE_JS'): print('OK axe-core WCAG A/AA en las seis vistas con datos controlados.')

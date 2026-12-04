@@ -6,6 +6,7 @@
   let correo = $state('');
   let contrasena = $state('');
   let confirmacion = $state('');
+  let aceptaContacto = $state(false);
 
   let inputNombre = $state<HTMLInputElement | null>(null);
   let inputCorreo = $state<HTMLInputElement | null>(null);
@@ -152,6 +153,7 @@
         options: {
           data: {
             nombre: normalizarNombre(nombre),
+            acepta_contacto: aceptaContacto,
           },
           emailRedirectTo: new URL('?confirmacion=registro', window.location.href).href,
         },
@@ -173,6 +175,7 @@
       correo = '';
       contrasena = '';
       confirmacion = '';
+      aceptaContacto = false;
       enviado = false;
     } catch (err) {
       error =
@@ -185,8 +188,7 @@
   }
 </script>
 
-<section class="seccion-acceso" aria-labelledby="titulo-registro">
-  <h2 id="titulo-registro">Crear cuenta en TutorHub</h2>
+<section class="seccion-acceso" aria-labelledby="titulo-principal">
 
   {#if sesion.cargando}
     <p role="status" class="bloque-estado">Comprobando sesión activa...</p>
@@ -215,7 +217,7 @@
       </div>
     {/if}
 
-    <form onsubmit={registrarCuenta} novalidate aria-labelledby="titulo-registro">
+    <form onsubmit={registrarCuenta} novalidate aria-labelledby="titulo-principal">
       <div class="grupo-campo">
         <label for="nombre-registro">Nombre completo (obligatorio)</label>
         <input
@@ -322,6 +324,17 @@
         {/if}
       </div>
 
+      <div class="grupo-campo">
+        <label class="opcion-radio">
+          <input
+            type="checkbox"
+            name="acepta_contacto"
+            bind:checked={aceptaContacto}
+          />
+          <span>¿Podemos escribirte para una pregunta corta sobre tu experiencia? (opcional)</span>
+        </label>
+      </div>
+
       <p class="texto-secundario">
         Al crear una cuenta, revisa cómo tratamos tus datos en el
         <a href="#/privacidad">Aviso de privacidad</a>.
@@ -331,7 +344,7 @@
         <button type="submit" disabled={procesando}>
           {procesando ? 'Creando cuenta...' : 'Crear cuenta'}
         </button>
-        <a class="enlace-boton" href="#/acceso">Ya tengo cuenta</a>
+        <a class="enlace-boton boton-secundario" href="#/acceso">Ya tengo cuenta</a>
       </div>
     </form>
   {/if}

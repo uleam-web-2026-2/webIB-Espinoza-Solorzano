@@ -8,12 +8,16 @@
   import Formulario from "./Formulario.svelte";
   import FichaTutorial from "./FichaTutorial.svelte";
   import Listado from "./Listado.svelte";
-  import PagoDemo from "./PagoDemo.svelte";
   import Privacidad from "./Privacidad.svelte";
   import Registro from "./Registro.svelte";
   import RevisionTutorial from "./RevisionTutorial.svelte";
 
   import { traducirErrorUsuario, traducirRespuestaHttp } from "./errores";
+  import {
+    recibirCupon,
+    registrarLlegadaEmbudo,
+    type Cupon,
+  } from "./cupon";
   import { supabase } from "./supabase";
   import {
     prepararAlmacenDeSesion,
@@ -44,9 +48,11 @@
   // 1. ESTADO DE LA APLICACIÓN Y ENRUTADOR POR HASH
   let tutoriales = $state<TutorialConCategoria[]>([]);
   let filtro = $state<FiltroTutorial>("todos");
+  let busquedaBiblioteca = $state("");
 
   const retornoRegistro = new URL(window.location.href).searchParams.get("confirmacion") === "registro";
   let ruta = $state(retornoRegistro ? "#/acceso" : window.location.hash || "#/inicio");
+  let cupon = $state<Cupon | null>(recibirCupon());
   let errorConfirmacionRegistro = $state(false);
   let encabezadoPrincipal = $state<HTMLHeadingElement | null>(null);
   let navegacionInicial = true;
@@ -84,9 +90,8 @@
   // Actualizar el título del documento en cada transición SPA (WCAG 2.4.2).
   let tituloVista = $derived.by(() => {
     if (ruta === "#/inicio") return "Inicio | TutorHub";
-    if (ruta === "#/") return "Biblioteca | TutorHub";
+    if (ruta === "#/" || ruta === "") return "Biblioteca | TutorHub";
     if (ruta === "#/nuevo") return "Nuevo tutorial | TutorHub";
-    if (ruta === "#/pago") return "Pago de prueba | TutorHub";
     if (ruta === "#/acceso") return "Acceso | TutorHub";
     if (ruta === "#/registro") return "Crear cuenta | TutorHub";
     if (ruta === "#/privacidad") return "Aviso de privacidad | TutorHub";
@@ -161,6 +166,16 @@
           errorPerfil = traducirErrorUsuario(err, "No se pudo comprobar el rol de la cuenta.");
         }
         sesion.perfil = perfil;
+        if (perfil && cupon) {
+          await registrarLlegadaEmbudo(
+            URL_BASE,
+            CLAVE_PUBLICA,
+            session.access_token,
+            perfil.id,
+            cupon
+          );
+          if (carga !== generacion) return;
+        }
         let r;
         try {
           r = await fetch(`${URL_BASE}/rest/v1/tutoriales?select=*,categorias(nombre)&order=fecha_creacion.desc`,
@@ -368,7 +383,6 @@
             Bandeja de revisión
           </a>
         </li>
-        <li><a href="#/pago" aria-current={ruta === "#/pago" ? "page" : undefined}>Pago de prueba</a></li>
         <li>
           <a
             href="#/acceso"
@@ -388,6 +402,13 @@
   <h1 id="titulo-principal" tabindex="-1" bind:this={encabezadoPrincipal}>
     {tituloPrincipal}
   </h1>
+
+  {#if cupon?.codigo === "BIENVENIDA10"}
+    <p class="aviso-cupon" data-cupon={cupon.codigo}>
+      Llegó por nuestra publicación: tiene el cupón
+      <strong>{cupon.codigo}</strong>, 10 % menos en su primer pago.
+    </p>
+  {/if}
 
   {#if sesion.aviso}
     <p role="alert" class="mensaje-error">
@@ -423,8 +444,6 @@
         {:else}<p>Todavía no hay tutoriales publicados.</p>{/each}</div>
       {/if}
     </section>
-  {:else if ruta === "#/pago"}
-    <PagoDemo />
   {:else if ruta === "#/acceso"}
     {#if errorConfirmacionRegistro}
       <p role="alert" class="mensaje-error">
@@ -465,6 +484,11 @@
       <DetalleTutorial
         idTutorial={idTutorialDetalle}
         tutorialInicial={tutorialSeleccionado}
+        cupon={cupon?.codigo ?? ""}
+        llegada={cupon?.fechaLlegada ?? null}
+        onCuponGastado={() => {
+          cupon = null;
+        }}
         onVolver={() => {
           window.location.hash = "#/";
         }}
@@ -481,6 +505,7 @@
     <Listado
       {tutoriales}
       {filtro}
+      bind:busqueda={busquedaBiblioteca}
       {cargando}
       {error}
       {cambiandoId}

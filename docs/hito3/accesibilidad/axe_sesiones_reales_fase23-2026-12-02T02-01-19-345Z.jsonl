@@ -1,0 +1,14 @@
+{"fecha":"2026-12-02T02:01:39.099Z","rol":"Creador","ruta":"#/","axe":{"passes":27,"violations":[],"contrastChecked":true}}
+{"fecha":"2026-12-02T02:01:39.630Z","rol":"Creador","vista":"Mis tutoriales","ruta":"#/","title":"Mis tutoriales | TutorHub","h2":"Mis tutoriales y catálogo visible","axePasses":27,"axeViolations":0,"contrastChecked":true,"reflow390":"390/390","viewportSimulado640":"625/640"}
+{"fecha":"2026-12-02T02:01:40.055Z","rol":"Creador","ruta":"#/nuevo","axe":{"passes":25,"violations":[],"contrastChecked":true}}
+{"fecha":"2026-12-02T02:01:40.569Z","rol":"Creador","vista":"Nuevo tutorial","ruta":"#/nuevo","title":"Nuevo tutorial | TutorHub","h2":"Nuevo tutorial","axePasses":25,"axeViolations":0,"contrastChecked":true,"reflow390":"390/390","viewportSimulado640":"625/640"}
+{"fecha":"2026-12-02T02:01:41.448Z","rol":"Creador","ruta":"#/tutoriales/10/editar","axe":{"passes":27,"violations":[],"contrastChecked":true}}
+{"fecha":"2026-12-02T02:01:41.965Z","rol":"Creador","vista":"Editor","ruta":"#/tutoriales/10/editar","title":"Editor de tutorial | TutorHub","h2":"Editor de tutorial","axePasses":27,"axeViolations":0,"contrastChecked":true,"reflow390":"390/390","viewportSimulado640":"625/640"}
+{"fecha":"2026-12-02T02:01:43.073Z","rol":"Creador","ruta":"#/tutoriales/10","axe":{"passes":26,"violations":[],"contrastChecked":true}}
+{"fecha":"2026-12-02T02:01:43.584Z","rol":"Creador","vista":"Detalle","ruta":"#/tutoriales/10","title":"Detalle del tutorial | TutorHub","h2":"Detalle del tutorial","axePasses":26,"axeViolations":0,"contrastChecked":true,"reflow390":"390/390","viewportSimulado640":"625/640"}
+{"fecha":"2026-12-02T02:01:48.422Z","rol":"Revisor","ruta":"#/revisiones","axe":{"passes":25,"violations":[],"contrastChecked":true}}
+{"fecha":"2026-12-02T02:01:48.974Z","rol":"Revisor","vista":"Bandeja","ruta":"#/revisiones","title":"Bandeja de revisión | TutorHub","h2":"Bandeja de revisión","axePasses":25,"axeViolations":0,"contrastChecked":true,"reflow390":"390/390","viewportSimulado640":"625/640"}
+{"fecha":"2026-12-02T02:01:49.718Z","rol":"Revisor","ruta":"#/revisiones/10","axe":{"passes":27,"violations":[],"contrastChecked":true}}
+{"fecha":"2026-12-02T02:01:50.352Z","rol":"Revisor","vista":"Revisión","ruta":"#/revisiones/10","title":"Revisión del tutorial | TutorHub","h2":"Revisión del tutorial","axePasses":27,"axeViolations":0,"contrastChecked":true,"reflow390":"390/390","viewportSimulado640":"625/640"}
+{"fecha":"2026-12-02T02:01:50.722Z","rol":"Revisor","ruta":"#/acceso","axe":{"passes":22,"violations":[],"contrastChecked":true}}
+{"fecha":"2026-12-02T02:01:51.234Z","rol":"Revisor","vista":"Acceso","ruta":"#/acceso","title":"Acceso | TutorHub","h2":"Acceso a TutorHub","axePasses":22,"axeViolations":0,"contrastChecked":true,"reflow390":"390/390","viewportSimulado640":"625/640"}

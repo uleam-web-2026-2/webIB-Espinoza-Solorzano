@@ -10,7 +10,7 @@
   } from './revisiones';
   import { sesion } from './sesion.svelte';
   import { obtenerTutorialPorId } from './tutoriales';
-  import { obtenerUrlSegura } from './validaciones';
+  import VisorPasos from './VisorPasos.svelte';
   import type {
     PasoTutorial,
     ResultadoRevision,
@@ -246,43 +246,7 @@
           Este tutorial no tiene pasos registrados. Se recomienda devolverlo a borrador solicitando completar sus pasos.
         </p>
       {:else}
-        <ol class="lista-pasos" role="list">
-          {#each pasos as paso, idx (paso.id)}
-            {@const urlCapturaSegura = obtenerUrlSegura(paso.captura_url)}
-            <li class="item-paso">
-              <p class="paso-encabezado">
-                <strong>Paso {idx + 1}:</strong> {paso.instruccion}
-              </p>
-              <ul class="paso-metadatos">
-                <li>
-                  <strong>Captura:</strong>
-                  {#if urlCapturaSegura}
-                    <a href={urlCapturaSegura} target="_blank" rel="noopener noreferrer">
-                      Abrir referencia del paso {idx + 1}
-                    </a>
-                  {:else}
-                    <span class="texto-secundario">Ruta de referencia no válida</span>
-                  {/if}
-                  <span class="texto-secundario">
-                    (X: {Number(paso.posicion_x).toFixed(2)}, Y: {Number(paso.posicion_y).toFixed(2)})
-                  </span>
-                </li>
-                {#if paso.elemento_html || paso.texto_elemento}
-                  <li>
-                    <strong>Control señalado:</strong>
-                    {#if paso.elemento_html}<code>{paso.elemento_html}</code>{/if}
-                    {#if paso.texto_elemento} «{paso.texto_elemento}»{/if}
-                  </li>
-                {/if}
-                {#if paso.pagina_url}
-                  <li>
-                    <strong>Página:</strong> <span class="url-ajustable">{paso.pagina_url}</span>
-                  </li>
-                {/if}
-              </ul>
-            </li>
-          {/each}
-        </ol>
+        <VisorPasos {pasos} />
       {/if}
     </section>
 

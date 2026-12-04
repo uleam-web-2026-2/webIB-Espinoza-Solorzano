@@ -1,0 +1,221 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background-color: #f4f5fa;
+  color: #0f172a;
+  line-height: 1.5;
+}
+
+.contenedor {
+  width: 100%;
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.barra-superior {
+  background-color: #1a1638;
+  color: #ffffff;
+  border-bottom: 1px solid #2e2766;
+}
+
+.barra-contenido {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 4rem;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.marca {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.logo-icono {
+  flex-shrink: 0;
+}
+
+.logo-texto {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.etiqueta-entorno {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background-color: #2d2563;
+  border: 1px solid #6c5ce7;
+  color: #ebe7ff;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.portada {
+  margin: 1.5rem 0;
+  padding: 1.5rem 1.75rem;
+  border-radius: 1rem;
+  background: linear-gradient(135deg, #211a4a 0%, #372a7a 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(26, 22, 56, 0.14);
+}
+
+.portada h1 {
+  margin: 0 0 0.4rem;
+  font-size: 1.6rem;
+  line-height: 1.25;
+}
+
+.portada p {
+  margin: 0;
+  max-width: 56rem;
+  color: #e0dbff;
+  font-size: 0.975rem;
+}
+
+.rejilla {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.75rem;
+  padding-bottom: 2.5rem;
+  align-items: start;
+}
+
+@media (min-width: 56rem) {
+  .rejilla {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+  }
+}
+
+.columna-pasarela,
+.columna-lateral {
+  min-width: 0;
+}
+
+.columna-lateral {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.panel {
+  background-color: #ffffff;
+  border: 1px solid #dfe3f0;
+  border-radius: 1rem;
+  padding: 1.25rem 1.4rem;
+  box-shadow: 0 6px 20px rgba(26, 22, 56, 0.06);
+}
+
+.panel h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.125rem;
+  color: #1e1b4b;
+}
+
+.texto-ayuda {
+  margin: 0 0 1rem;
+  font-size: 0.925rem;
+  color: #475569;
+}
+
+.form-escenario {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.fila-lateral {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.85rem;
+}
+
+.campo-lateral label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #1e1b4b;
+}
+
+.campo-lateral input,
+.campo-lateral select {
+  width: 100%;
+  min-height: 2.65rem;
+  padding: 0.45rem 0.75rem;
+  font: inherit;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1.5px solid #6b7280;
+  border-radius: 0.55rem;
+}
+
+.campo-lateral input:focus-visible,
+.campo-lateral select:focus-visible,
+.btn-secundario:focus-visible {
+  outline: 3px solid #553ce0;
+  outline-offset: 2px;
+}
+
+.btn-secundario {
+  min-height: 2.75rem;
+  padding: 0.55rem 1rem;
+  font: inherit;
+  font-weight: 700;
+  color: #1e1b4b;
+  background-color: #f3f0ff;
+  border: 2px solid #553ce0;
+  border-radius: 0.6rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-secundario:hover {
+  background-color: #e4dcff;
+}
+
+.lista-eventos {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.lista-eventos:empty::after {
+  content: "Aún no se ha registrado ninguna operación.";
+  display: block;
+  margin-left: -1.25rem;
+  padding: 0.85rem;
+  border-radius: 0.65rem;
+  background-color: #f8f7ff;
+  border: 1px dashed #c4b8ff;
+  color: #475569;
+  font-size: 0.925rem;
+}
+
+.lista-eventos li {
+  background-color: #f8f7ff;
+  border: 1px solid #dcd5ff;
+  border-left: 4px solid #553ce0;
+  border-radius: 0.55rem;
+  padding: 0.65rem 0.8rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84rem;
+  color: #1e1b4b;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

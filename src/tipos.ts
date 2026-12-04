@@ -101,4 +101,39 @@ export interface RespuestaRegistroRevision {
   revision: Revision;
 }
 
+export type EstadoPedidoPaquete = 'pendiente' | 'pagado';
+
+export interface PaquetePractica {
+  id: number;
+  tutorial_id: number;
+  titulo: string;
+  descripcion: string;
+  incluye: string[];
+  costo: number;
+  nombre_descarga: string;
+  fecha_creacion: string;
+}
+
+export interface PedidoPaquete {
+  id: number;
+  usuario_id: number;
+  paquete_id: number;
+  estado: EstadoPedidoPaquete;
+  monto_base: number;
+  monto_pagado: number | null;
+  cupon: string | null;
+  referencia_pago: string | null;
+  primer_pago_disponible?: boolean;
+  llegada_origen?: string | null;
+  fecha_creacion: string;
+  fecha_pago: string | null;
+}
+
+export interface AutorizacionDescargaPaquete {
+  bucket: string;
+  archivo_objeto: string;
+  nombre_descarga: string;
+  referencia_pago: string;
+}
+
 

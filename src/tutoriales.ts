@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import type {
   Categoria,
   DatosBorradorTutorial,
+  PasoTutorial,
   Tutorial,
   TutorialConCategoria,
 } from './tipos';
@@ -50,6 +51,30 @@ export async function enviarTutorialRevision(id: number): Promise<Tutorial> {
   const { data, error, status } = await supabase.rpc('enviar_tutorial_revision', { p_tutorial_id: id });
   if (error) throw new Error(traducirRespuestaHttp(status, error.message, 'enviar el tutorial a revisión'));
   return data as Tutorial;
+}
+
+export async function sincronizarBorradorOffline(
+  tutorial: TutorialConCategoria,
+  pasos: PasoTutorial[],
+  operacion: string,
+): Promise<{ estado: 'conflicto' } | { estado: 'sincronizado'; tutorial: Tutorial; pasos: PasoTutorial[] }> {
+  const { data, error, status } = await supabase.rpc('sincronizar_borrador_offline', {
+    p_tutorial_id: tutorial.id,
+    p_fecha_esperada: tutorial.fecha_actualizacion,
+    p_operacion: operacion,
+    p_datos: {
+      titulo: tutorial.titulo,
+      descripcion: tutorial.descripcion,
+      formato: tutorial.formato,
+      categoria_id: tutorial.categoria_id,
+    },
+    p_pasos: pasos,
+  });
+  if (error?.code === 'PGRST202') {
+    throw new Error('La sincronización requiere aplicar la migración del editor sin conexión en Supabase.');
+  }
+  if (error) throw new Error(traducirRespuestaHttp(status, error.message, 'sincronizar el borrador'));
+  return data;
 }
 
 // Consultar un tutorial puntual por ID (para rutas directas al detalle, editor o revisión).

@@ -1,0 +1,571 @@
+{
+  "proyecto": "dpvakjwsgdohemwlongo",
+  "base_git": "937fa744722823b7bdac45cb2d54e8c81a75512b",
+  "observado_utc": "2026-12-01 01:55:19.563324+00",
+  "postgres": "17.11",
+  "tablas": {
+    "usuarios": {
+      "filas": 3,
+      "huella": "321fb10f31cc4e674be00515110d43c0"
+    },
+    "categorias": {
+      "filas": 3,
+      "huella": "7733d8eb0b8887082942e736b64f9744"
+    },
+    "revisiones": {
+      "filas": 1,
+      "huella": "1f36cb6602872ce00184f56e4c73bf3a"
+    },
+    "tutoriales": {
+      "filas": 9,
+      "huella": "bb611de82e8a7637910b862b98c7cbba"
+    },
+    "pasos_tutorial": {
+      "filas": 5,
+      "huella": "be8cdde889b6fc8ff9038364d6290d52"
+    }
+  },
+  "catalogo": {
+    "tables": [
+      [
+        "categorias",
+        true,
+        false,
+        "{postgres=arwdDxtm/postgres,service_role=Dxtm/postgres,anon=r/postgres,authenticated=r/postgres}"
+      ],
+      [
+        "pasos_tutorial",
+        true,
+        false,
+        "{postgres=arwdDxtm/postgres,service_role=Dxtm/postgres,anon=r/postgres,authenticated=r/postgres}"
+      ],
+      [
+        "revisiones",
+        true,
+        false,
+        "{postgres=arwdDxtm/postgres,service_role=Dxtm/postgres}"
+      ],
+      [
+        "tutoriales",
+        true,
+        false,
+        "{postgres=arwdDxtm/postgres,service_role=Dxtm/postgres,anon=r/postgres,authenticated=ar/postgres}"
+      ],
+      [
+        "usuarios",
+        true,
+        false,
+        "{postgres=arwdDxtm/postgres,service_role=Dxtm/postgres,authenticated=r/postgres}"
+      ]
+    ],
+    "columns": [
+      [
+        "categorias",
+        "id",
+        "bigint",
+        true,
+        "d",
+        null,
+        null
+      ],
+      [
+        "categorias",
+        "nombre",
+        "text",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "categorias",
+        "descripcion",
+        "text",
+        false,
+        "",
+        null,
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "id",
+        "bigint",
+        true,
+        "d",
+        null,
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "orden",
+        "integer",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "instruccion",
+        "text",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "captura_url",
+        "text",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "posicion_x",
+        "numeric(5,4)",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "posicion_y",
+        "numeric(5,4)",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "elemento_html",
+        "text",
+        false,
+        "",
+        null,
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "texto_elemento",
+        "text",
+        false,
+        "",
+        null,
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "pagina_url",
+        "text",
+        false,
+        "",
+        null,
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "tutorial_id",
+        "bigint",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "revisiones",
+        "id",
+        "bigint",
+        true,
+        "d",
+        null,
+        null
+      ],
+      [
+        "revisiones",
+        "observaciones",
+        "text",
+        false,
+        "",
+        null,
+        null
+      ],
+      [
+        "revisiones",
+        "resultado",
+        "text",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "revisiones",
+        "fecha_revision",
+        "timestamp with time zone",
+        true,
+        "",
+        "now()",
+        null
+      ],
+      [
+        "revisiones",
+        "tutorial_id",
+        "bigint",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "revisiones",
+        "revisor_id",
+        "bigint",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "tutoriales",
+        "id",
+        "bigint",
+        true,
+        "d",
+        null,
+        null
+      ],
+      [
+        "tutoriales",
+        "titulo",
+        "text",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "tutoriales",
+        "descripcion",
+        "text",
+        false,
+        "",
+        null,
+        null
+      ],
+      [
+        "tutoriales",
+        "formato",
+        "text",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "tutoriales",
+        "estado",
+        "text",
+        true,
+        "",
+        "'borrador'::text",
+        "{authenticated=w/postgres}"
+      ],
+      [
+        "tutoriales",
+        "fecha_creacion",
+        "timestamp with time zone",
+        true,
+        "",
+        "now()",
+        null
+      ],
+      [
+        "tutoriales",
+        "fecha_actualizacion",
+        "timestamp with time zone",
+        false,
+        "",
+        null,
+        null
+      ],
+      [
+        "tutoriales",
+        "autor_id",
+        "bigint",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "tutoriales",
+        "categoria_id",
+        "bigint",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "usuarios",
+        "id",
+        "bigint",
+        true,
+        "d",
+        null,
+        null
+      ],
+      [
+        "usuarios",
+        "nombre",
+        "text",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "usuarios",
+        "correo",
+        "text",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "usuarios",
+        "rol",
+        "text",
+        true,
+        "",
+        null,
+        null
+      ],
+      [
+        "usuarios",
+        "fecha_creacion",
+        "timestamp with time zone",
+        true,
+        "",
+        "now()",
+        null
+      ],
+      [
+        "usuarios",
+        "auth_user_id",
+        "uuid",
+        false,
+        "",
+        null,
+        null
+      ]
+    ],
+    "policies": [
+      [
+        "categorias",
+        "categorias_consultar",
+        "PERMISSIVE",
+        [
+          "anon",
+          "authenticated"
+        ],
+        "SELECT",
+        "true",
+        null
+      ],
+      [
+        "pasos_tutorial",
+        "pasos_consultar",
+        "PERMISSIVE",
+        [
+          "anon",
+          "authenticated"
+        ],
+        "SELECT",
+        "(EXISTS ( SELECT 1\n   FROM tutoriales t\n  WHERE (t.id = pasos_tutorial.tutorial_id)))",
+        null
+      ],
+      [
+        "tutoriales",
+        "tutoriales_actualizar_estado",
+        "PERMISSIVE",
+        [
+          "authenticated"
+        ],
+        "UPDATE",
+        "(((estado = 'borrador'::text) AND (EXISTS ( SELECT 1\n   FROM usuarios u\n  WHERE ((u.id = tutoriales.autor_id) AND (u.auth_user_id = ( SELECT auth.uid() AS uid)) AND (u.rol = 'Creador'::text))))) OR ((estado = 'en_revision'::text) AND (EXISTS ( SELECT 1\n   FROM usuarios u\n  WHERE ((u.auth_user_id = ( SELECT auth.uid() AS uid)) AND (u.rol = 'Revisor'::text))))))",
+        "(((estado = 'en_revision'::text) AND (EXISTS ( SELECT 1\n   FROM usuarios u\n  WHERE ((u.id = tutoriales.autor_id) AND (u.auth_user_id = ( SELECT auth.uid() AS uid)) AND (u.rol = 'Creador'::text))))) OR ((estado = ANY (ARRAY['publicado'::text, 'borrador'::text])) AND (EXISTS ( SELECT 1\n   FROM usuarios u\n  WHERE ((u.auth_user_id = ( SELECT auth.uid() AS uid)) AND (u.rol = 'Revisor'::text))))))"
+      ],
+      [
+        "tutoriales",
+        "tutoriales_crear",
+        "PERMISSIVE",
+        [
+          "authenticated"
+        ],
+        "INSERT",
+        null,
+        "((estado = 'borrador'::text) AND (EXISTS ( SELECT 1\n   FROM usuarios u\n  WHERE ((u.id = tutoriales.autor_id) AND (u.auth_user_id = ( SELECT auth.uid() AS uid)) AND (u.rol = 'Creador'::text)))))"
+      ],
+      [
+        "tutoriales",
+        "tutoriales_gestion",
+        "PERMISSIVE",
+        [
+          "authenticated"
+        ],
+        "SELECT",
+        "(EXISTS ( SELECT 1\n   FROM usuarios u\n  WHERE ((u.auth_user_id = ( SELECT auth.uid() AS uid)) AND ((u.rol = 'Revisor'::text) OR ((u.rol = 'Creador'::text) AND (u.id = tutoriales.autor_id))))))",
+        null
+      ],
+      [
+        "tutoriales",
+        "tutoriales_publicados",
+        "PERMISSIVE",
+        [
+          "anon",
+          "authenticated"
+        ],
+        "SELECT",
+        "(estado = 'publicado'::text)",
+        null
+      ],
+      [
+        "usuarios",
+        "usuarios_perfil_propio",
+        "PERMISSIVE",
+        [
+          "authenticated"
+        ],
+        "SELECT",
+        "(auth_user_id = ( SELECT auth.uid() AS uid))",
+        null
+      ]
+    ],
+    "triggers": null,
+    "functions": [
+      "rls_auto_enable()"
+    ],
+    "constraints": [
+      [
+        "categorias",
+        "categorias_nombre_key",
+        "UNIQUE (nombre)"
+      ],
+      [
+        "categorias",
+        "categorias_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "pasos_tutorial",
+        "pasos_tutorial_orden_check",
+        "CHECK ((orden > 0))"
+      ],
+      [
+        "pasos_tutorial",
+        "pasos_tutorial_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "pasos_tutorial",
+        "pasos_tutorial_posicion_x_check",
+        "CHECK (((posicion_x >= (0)::numeric) AND (posicion_x <= (1)::numeric)))"
+      ],
+      [
+        "pasos_tutorial",
+        "pasos_tutorial_posicion_y_check",
+        "CHECK (((posicion_y >= (0)::numeric) AND (posicion_y <= (1)::numeric)))"
+      ],
+      [
+        "pasos_tutorial",
+        "pasos_tutorial_tutorial_id_fkey",
+        "FOREIGN KEY (tutorial_id) REFERENCES tutoriales(id)"
+      ],
+      [
+        "pasos_tutorial",
+        "pasos_tutorial_tutorial_id_orden_key",
+        "UNIQUE (tutorial_id, orden)"
+      ],
+      [
+        "revisiones",
+        "revisiones_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "revisiones",
+        "revisiones_resultado_check",
+        "CHECK ((resultado = ANY (ARRAY['Aprobado'::text, 'Devuelto'::text])))"
+      ],
+      [
+        "revisiones",
+        "revisiones_revisor_id_fkey",
+        "FOREIGN KEY (revisor_id) REFERENCES usuarios(id)"
+      ],
+      [
+        "revisiones",
+        "revisiones_tutorial_id_fkey",
+        "FOREIGN KEY (tutorial_id) REFERENCES tutoriales(id)"
+      ],
+      [
+        "tutoriales",
+        "tutoriales_autor_id_fkey",
+        "FOREIGN KEY (autor_id) REFERENCES usuarios(id)"
+      ],
+      [
+        "tutoriales",
+        "tutoriales_categoria_id_fkey",
+        "FOREIGN KEY (categoria_id) REFERENCES categorias(id)"
+      ],
+      [
+        "tutoriales",
+        "tutoriales_estado_check",
+        "CHECK ((estado = ANY (ARRAY['borrador'::text, 'en_revision'::text, 'publicado'::text])))"
+      ],
+      [
+        "tutoriales",
+        "tutoriales_formato_check",
+        "CHECK ((formato = ANY (ARRAY['paso-a-paso'::text, 'video'::text, 'interactivo'::text])))"
+      ],
+      [
+        "tutoriales",
+        "tutoriales_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "usuarios",
+        "usuarios_auth_user_id_fkey",
+        "FOREIGN KEY (auth_user_id) REFERENCES auth.users(id)"
+      ],
+      [
+        "usuarios",
+        "usuarios_auth_user_id_key",
+        "UNIQUE (auth_user_id)"
+      ],
+      [
+        "usuarios",
+        "usuarios_correo_key",
+        "UNIQUE (correo)"
+      ],
+      [
+        "usuarios",
+        "usuarios_pkey",
+        "PRIMARY KEY (id)"
+      ],
+      [
+        "usuarios",
+        "usuarios_rol_check",
+        "CHECK ((rol = ANY (ARRAY['Creador'::text, 'Revisor'::text])))"
+      ]
+    ]
+  },
+  "ddl_recuperacion": "../reversion_fase2.sql",
+  "sha256_ddl_lf": "8b8f460927da763f0af7bb56ef1177121f74cbc5138e46437cbc2bf61667616f",
+  "bloqueos_de_escritura_externos": 0
+}

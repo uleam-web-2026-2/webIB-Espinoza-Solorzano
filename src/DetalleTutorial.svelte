@@ -3,13 +3,20 @@
   import { esErrorDeRed, traducirErrorUsuario } from './errores';
   import { mostrarFormato, nombreEstado } from './estado';
   import { leerCatalogoPublico } from './catalogoPublico';
+  import PagoPaquete from './PagoPaquete.svelte';
+  import {
+    obtenerPaquetePorTutorial,
+    obtenerPedidoPropioPaquete,
+  } from './paquetes';
   import { listarPasosTutorial } from './pasos';
   import { listarRevisionesTutorial } from './revisiones';
   import { sesion } from './sesion.svelte';
   import { obtenerTutorialPorId } from './tutoriales';
-  import { obtenerUrlSegura } from './validaciones';
+  import VisorPasos from './VisorPasos.svelte';
   import type {
+    PaquetePractica,
     PasoTutorial,
+    PedidoPaquete,
     Revision,
     TutorialConCategoria,
   } from './tipos';
@@ -17,21 +24,31 @@
   let {
     idTutorial,
     tutorialInicial = null,
+    cupon = '',
+    llegada = null,
+    onCuponGastado,
     onVolver,
   }: {
     idTutorial: number;
     tutorialInicial?: TutorialConCategoria | null;
+    cupon?: string;
+    llegada?: string | null;
+    onCuponGastado?: () => void;
     onVolver: () => void;
   } = $props();
 
   let tutorial = $state<TutorialConCategoria | null>(null);
   let pasos = $state<PasoTutorial[]>([]);
   let revisiones = $state<Revision[]>([]);
+  let paquete = $state<PaquetePractica | null>(null);
+  let pedidoInicial = $state<PedidoPaquete | null>(null);
 
   let fechaCopia = $state<string | null>(null);
   let cargando = $state(true);
   let error = $state('');
   let errorHistorial = $state('');
+  let cargandoHistorial = $state(false);
+  let encabezadoPasos = $state<HTMLHeadingElement>();
 
   let puedeVerRevisiones = $derived(
     Boolean(
@@ -91,11 +108,33 @@
   }
 
   async function cargarHistorial(): Promise<void> {
+    cargandoHistorial = true;
+    errorHistorial = '';
     try {
       revisiones = await listarRevisionesTutorial(idTutorial);
-      errorHistorial = '';
     } catch (err) {
       errorHistorial = traducirErrorUsuario(err, 'No se pudo consultar el historial de revisiones.');
+    } finally {
+      cargandoHistorial = false;
+    }
+  }
+
+  async function cargarPaquete(): Promise<void> {
+    if (!tutorial || tutorial.estado !== 'publicado' || fechaCopia) {
+      paquete = null;
+      pedidoInicial = null;
+      return;
+    }
+
+    try {
+      const encontrado = await obtenerPaquetePorTutorial(tutorial.id);
+      pedidoInicial = encontrado && sesion.actual
+        ? await obtenerPedidoPropioPaquete(encontrado.id).catch(() => null)
+        : null;
+      paquete = encontrado;
+    } catch {
+      paquete = null;
+      pedidoInicial = null;
     }
   }
 
@@ -104,12 +143,15 @@
     error = '';
     errorHistorial = '';
     revisiones = [];
+    paquete = null;
+    pedidoInicial = null;
     try {
       const contenido = await obtenerContenido();
       tutorial = contenido.tutorial;
       pasos = contenido.pasos;
       fechaCopia = contenido.fecha;
-      if (puedeVerRevisiones && !fechaCopia) await cargarHistorial();
+      if (puedeVerRevisiones && !fechaCopia) void cargarHistorial();
+      void cargarPaquete();
     } catch (err) {
       error = traducirErrorUsuario(err, 'No se pudo cargar el detalle del tutorial. Inténtelo nuevamente.');
     } finally {
@@ -124,8 +166,6 @@
 
 <section class="detalle-tutorial" aria-labelledby="titulo-principal">
   <div class="barra-acciones-vista">
-
-
     <div class="acciones-celda">
       <button type="button" class="boton-secundario" onclick={onVolver}>
         Volver al listado
@@ -193,10 +233,15 @@
         </div>
 
       </dl>
+      {#if pasos.length > 0}
+        <button type="button" class="boton-secundario acceso-pasos" onclick={() => encabezadoPasos?.focus()}>
+          Ir a los pasos
+        </button>
+      {/if}
     </article>
 
     <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-detalle">
-      <h2 id="subtitulo-pasos-detalle">Pasos del tutorial ({pasos.length})</h2>
+      <h2 id="subtitulo-pasos-detalle" tabindex="-1" bind:this={encabezadoPasos}>Pasos del tutorial</h2>
 
       {#if pasos.length === 0}
         <div class="bloque-estado">
@@ -208,56 +253,26 @@
           {/if}
         </div>
       {:else}
-        <ol class="lista-pasos" role="list">
-          {#each pasos as paso, idx (paso.id)}
-            {@const urlCapturaSegura = obtenerUrlSegura(paso.captura_url)}
-            <li class="item-paso">
-              <p class="paso-encabezado">
-                <strong>Paso {idx + 1}:</strong> {paso.instruccion}
-              </p>
-
-              {#if !fechaCopia}
-                <ul class="paso-metadatos">
-                  <li>
-                    <strong>Referencia visual:</strong>
-                    {#if urlCapturaSegura}
-                      <a href={urlCapturaSegura} target="_blank" rel="noopener noreferrer">
-                        Abrir imagen del paso {idx + 1}
-                      </a>
-                    {:else}
-                      <span class="texto-secundario">Ruta de referencia no válida</span>
-                    {/if}
-                    <span class="texto-secundario">
-                      (punto focal X: {Number(paso.posicion_x).toFixed(2)}, Y: {Number(paso.posicion_y).toFixed(2)})
-                    </span>
-                  </li>
-
-                  {#if paso.elemento_html || paso.texto_elemento}
-                    <li>
-                      <strong>Elemento indicado:</strong>
-                      {#if paso.elemento_html}<code>{paso.elemento_html}</code>{/if}
-                      {#if paso.texto_elemento} «{paso.texto_elemento}»{/if}
-                    </li>
-                  {/if}
-
-                  {#if paso.pagina_url}
-                    <li>
-                      <strong>Página objetivo:</strong>
-                      <span class="url-ajustable">{paso.pagina_url}</span>
-                    </li>
-                  {/if}
-                </ul>
-              {/if}
-            </li>
-          {/each}
-        </ol>
+        <VisorPasos {pasos} ocultarImagenes={Boolean(fechaCopia)} />
       {/if}
     </section>
+
+    {#if paquete && tutorial?.estado === 'publicado' && !fechaCopia}
+      <PagoPaquete
+        {paquete}
+        {pedidoInicial}
+        {cupon}
+        {llegada}
+        {onCuponGastado}
+      />
+    {/if}
 
     {#if puedeVerRevisiones && !fechaCopia}
       <section class="bloque-seccion" aria-labelledby="subtitulo-historial-rev">
         <h2 id="subtitulo-historial-rev">Historial de revisiones</h2>
-        {#if errorHistorial}
+        {#if cargandoHistorial}
+          <p role="status">Cargando historial de revisiones…</p>
+        {:else if errorHistorial}
           <p role="alert" class="mensaje-error">{errorHistorial}</p>
           <button type="button" onclick={() => void cargarHistorial()}>Reintentar historial</button>
         {:else if revisiones.length === 0}

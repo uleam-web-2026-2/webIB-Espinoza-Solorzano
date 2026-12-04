@@ -3,15 +3,13 @@
   const CORREO_CONTACTO = 'e1316837812@live.uleam.edu.ec';
 </script>
 
-<section class="seccion-acceso" aria-labelledby="titulo-privacidad">
-  <h2 id="titulo-privacidad">Aviso de privacidad</h2>
-
+<section class="seccion-acceso" aria-labelledby="titulo-principal">
   <p class="texto-secundario">
     Este aviso explica de forma directa qué datos recoge TutorHub, cómo se usan y qué servicios se encuentran activos o pendientes de incorporación.
   </p>
 
   <article aria-labelledby="priv-datos">
-    <h3 id="priv-datos">Qué datos pedimos</h3>
+    <h2 id="priv-datos">Qué datos pedimos</h2>
     <p>
       Para crear una cuenta solicitamos únicamente su <strong>nombre</strong>, <strong>correo electrónico</strong> y <strong>contraseña</strong>. No pedimos número de cédula, dirección física, teléfono ni datos bancarios reales.
     </p>
@@ -21,7 +19,7 @@
   </article>
 
   <article aria-labelledby="priv-uso">
-    <h3 id="priv-uso">Para qué los usamos</h3>
+    <h2 id="priv-uso">Para qué los usamos</h2>
     <ul>
       <li>Crear y verificar su cuenta mediante confirmación de correo electrónico.</li>
       <li>Mantener su sesión autenticada y aplicar los permisos correspondientes a su rol (inicialmente <strong>Creador</strong>).</li>
@@ -30,7 +28,7 @@
   </article>
 
   <article aria-labelledby="priv-quien">
-    <h3 id="priv-quien">Quién los ve</h3>
+    <h2 id="priv-quien">Quién los ve</h2>
     <p>
       Los <strong>tutoriales en estado publicado</strong> son visibles para cualquier visitante del catálogo público. Los borradores y los tutoriales en revisión son visibles para su autor y para quienes tienen el rol <strong>Revisor</strong>. La base de datos aplica estos permisos mediante políticas de seguridad a nivel de fila.
     </p>
@@ -40,27 +38,27 @@
   </article>
 
   <article aria-labelledby="priv-analitica">
-    <h3 id="priv-analitica">Analítica</h3>
+    <h2 id="priv-analitica">Analítica</h2>
     <p>
-      <strong>Estado actual:</strong> en esta versión preliminar TutorHub <strong>no</strong> utiliza cookies de seguimiento ni scripts de analítica activos.
-    </p>
-    <p>
-      <strong>Pendiente de incorporación:</strong> está prevista la integración de una herramienta de analítica web agregada sin cookies (como Cloudflare Web Analytics) para medir visitas generales y el origen de enlaces compartidos, sin identificar personas individuales. Este apartado se actualizará en cuanto se active.
+      Utilizamos <strong>Cloudflare Web Analytics</strong>, una herramienta de analítica de terceros gratuita y sin cookies, para medir visitas agregadas por día y conocer desde qué enlace o red social llegan los visitantes, sin rastrear ni identificar personas individuales.
     </p>
   </article>
 
   <article aria-labelledby="priv-ia">
-    <h3 id="priv-ia">Inteligencia artificial</h3>
+    <h2 id="priv-ia">Inteligencia artificial</h2>
     <p>
-      <strong>Estado actual:</strong> la aplicación principal <strong>no</strong> envía datos personales ni contenido de sus tutoriales a modelos de inteligencia artificial.
+      En la vista <strong>Nuevo tutorial</strong> existe un asistente opcional de redacción. <strong>Qué texto se envía:</strong> únicamente la idea breve que usted escribe en el campo del asistente; no se envían su correo, contraseña, datos de cuenta ni el contenido de otros tutoriales.
     </p>
     <p>
-      <strong>Pendiente de incorporación:</strong> se prevé incorporar un asistente opcional de apoyo para redactar borradores de tutoriales a través de una función de servidor en Supabase. Cuando esté disponible, solo procesará el texto que el usuario decida enviar explícitamente y requerirá confirmación manual antes de guardar cambios.
+      <strong>Con qué finalidad y en qué momento:</strong> el texto se envía a Google Gemini a través de una función de servidor en Supabase (<em>Edge Function</em>) <strong>únicamente</strong> cuando usted pulsa el botón <strong>Generar sugerencia</strong>, con el solo fin de proponer un título y una descripción inicial. La propuesta no se guarda de forma automática: usted decide si la aplica, la edita o la descarta, y el tutorial solo se registra en Supabase cuando confirma el formulario.
     </p>
   </article>
 
   <article aria-labelledby="priv-contacto">
-    <h3 id="priv-contacto">Contacto</h3>
+    <h2 id="priv-contacto">Contacto</h2>
+    <p>
+      Al registrarse puede elegir de forma completamente <strong>opcional</strong> si autoriza que le escribamos una pregunta corta sobre su experiencia de uso; no marcar esa opción no limita el acceso a TutorHub.
+    </p>
     <p>
       Para consultas sobre privacidad, corrección de datos o solicitud de eliminación de su cuenta de TutorHub, puede escribir al equipo responsable:
     </p>
@@ -69,5 +67,4 @@
       <a href={`mailto:${CORREO_CONTACTO}`}>{CORREO_CONTACTO}</a>
     </p>
   </article>
-
 </section>

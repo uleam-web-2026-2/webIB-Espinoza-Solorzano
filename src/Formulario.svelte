@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AsistenteTutorial from './AsistenteTutorial.svelte';
+  import type { SugerenciaTutorial } from './asistente';
   import { traducirErrorUsuario } from './errores';
   import { sesion } from './sesion.svelte';
   import { supabase } from './supabase';
@@ -81,6 +83,22 @@
     } catch {
       sessionStorage.removeItem(CLAVE_BORRADOR);
     }
+  }
+
+  function aplicarSugerencia(sugerencia: SugerenciaTutorial): void {
+    titulo = sugerencia.titulo;
+    descripcion = sugerencia.descripcion;
+
+    const borrador = {
+      propietario: sesion.actual?.user.id ?? null,
+      titulo,
+      categoria,
+      formato,
+      descripcion,
+    };
+
+    sessionStorage.setItem(CLAVE_BORRADOR, JSON.stringify(borrador));
+    inputTitulo?.focus();
   }
 
   let categorias = $state<Categoria[]>([]);
@@ -320,6 +338,12 @@
       No hay categorías configuradas en este momento. Intente recargar más tarde.
     </p>
   {/if}
+
+  <AsistenteTutorial
+    tituloActual={titulo}
+    descripcionActual={descripcion}
+    onAplicar={aplicarSugerencia}
+  />
 
   <form class="panel-creacion"
     onsubmit={handleSubmit}
