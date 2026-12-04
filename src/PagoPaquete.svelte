@@ -192,23 +192,14 @@
 </script>
 
 <section class="bloque-seccion panel-paquete" aria-labelledby="titulo-paquete-practica">
-  <h2 id="titulo-paquete-practica">Paquete de práctica descargable</h2>
-  <p>Pago simulado para esta práctica. Utilice una tarjeta de prueba.</p>
-
+  <h2 id="titulo-paquete-practica" tabindex="-1">Paquete de práctica descargable</h2>
   <p class="texto-secundario">
-    La lectura de este tutorial es gratuita para todos. Si desea material complementario para practicar en su equipo, puede adquirir este paquete opcional.
+    El tutorial es gratuito. Este material es opcional y se adquiere con una tarjeta de prueba en un pago simulado.
   </p>
 
   <article class="tarjeta-resumen paquete-resumen" aria-labelledby="nombre-paquete">
     <h3 id="nombre-paquete">{paquete.titulo}</h3>
     <p>{paquete.descripcion}</p>
-
-    <p class="paquete-incluye-titulo"><strong>Qué incluye este paquete:</strong></p>
-    <ul class="lista-paquete-incluye">
-      {#each paquete.incluye as elemento (elemento)}
-        <li>{elemento}</li>
-      {/each}
-    </ul>
 
     <dl class="lista-metadatos">
       <div>
@@ -230,11 +221,16 @@
         </div>
       {/if}
     </dl>
+    <p class="paquete-incluye-titulo"><strong>Qué incluye este paquete:</strong></p>
+    <ul class="lista-paquete-incluye">
+      {#each paquete.incluye as elemento (elemento)}
+        <li>{elemento}</li>
+      {/each}
+    </ul>
   </article>
 
   {#if !sesion.actual}
-    <div class="bloque-estado">
-      <p>Para adquirir o descargar este paquete necesita iniciar sesión con su cuenta.</p>
+    <div class="paquete-acceso">
       <a class="enlace-boton" href="#/acceso">Iniciar sesión para adquirir este paquete</a>
     </div>
   {:else if pedido?.estado === 'pagado'}

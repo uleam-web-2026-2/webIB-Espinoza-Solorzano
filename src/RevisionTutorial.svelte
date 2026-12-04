@@ -167,9 +167,6 @@
   <div class="barra-acciones-vista">
 
     <div class="acciones-celda">
-      <a class="enlace-boton boton-secundario" href="#/revisiones">
-        Volver a la bandeja de revisión
-      </a>
       <a class="enlace-boton boton-secundario" href="#/">
         Ir a la biblioteca
       </a>

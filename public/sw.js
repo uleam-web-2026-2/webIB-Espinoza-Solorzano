@@ -1,7 +1,10 @@
 const SHELL = 'tutorhub-shell-__REVISION__';
 const CATALOGO = 'tutorhub-publico-__REVISION__';
 const API = '__ORIGEN_API__';
-const BASE = ['/', '/manifest.webmanifest', '/favicon.svg', '/icono-192.png', '/icono-512.png'];
+const BASE = [
+  '/', '/manifest.webmanifest', '/icono-192.png', '/icono-512.png',
+  '/tutorhub-mesa-estudio.webp', '/fonts/inter-latin.woff2',
+];
 const CAMPOS = 'id,titulo,descripcion,formato,estado,fecha_creacion,fecha_actualizacion,autor_id,categoria_id,categorias(nombre)';
 const PASOS = 'id,orden,instruccion,captura_url,posicion_x,posicion_y,elemento_html,texto_elemento,pagina_url,tutorial_id';
 const recursoBuild = /^\/assets\/[\w.-]+\.(?:js|css)$/;

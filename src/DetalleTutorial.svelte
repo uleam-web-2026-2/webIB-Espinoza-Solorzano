@@ -1,5 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import ArrowDown from '@lucide/svelte/icons/arrow-down';
+  import BookOpen from '@lucide/svelte/icons/book-open';
+  import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
+  import Layers from '@lucide/svelte/icons/layers';
+  import Package from '@lucide/svelte/icons/package';
+  import PencilLine from '@lucide/svelte/icons/pencil-line';
+  import Tag from '@lucide/svelte/icons/tag';
   import { esErrorDeRed, traducirErrorUsuario } from './errores';
   import { mostrarFormato, nombreEstado } from './estado';
   import { leerCatalogoPublico } from './catalogoPublico';
@@ -27,14 +34,14 @@
     cupon = '',
     llegada = null,
     onCuponGastado,
-    onVolver,
+    encabezadoPrincipal = $bindable<HTMLHeadingElement | null>(null),
   }: {
     idTutorial: number;
     tutorialInicial?: TutorialConCategoria | null;
     cupon?: string;
     llegada?: string | null;
     onCuponGastado?: () => void;
-    onVolver: () => void;
+    encabezadoPrincipal?: HTMLHeadingElement | null;
   } = $props();
 
   let tutorial = $state<TutorialConCategoria | null>(null);
@@ -44,6 +51,7 @@
   let pedidoInicial = $state<PedidoPaquete | null>(null);
 
   let fechaCopia = $state<string | null>(null);
+  let paqueteVisible = $derived(tutorial?.estado === 'publicado' && !fechaCopia ? paquete : null);
   let cargando = $state(true);
   let error = $state('');
   let errorHistorial = $state('');
@@ -165,25 +173,31 @@
 </script>
 
 <section class="detalle-tutorial" aria-labelledby="titulo-principal">
-  <div class="barra-acciones-vista">
-    <div class="acciones-celda">
-      <button type="button" class="boton-secundario" onclick={onVolver}>
-        Volver al listado
-      </button>
-
-      {#if puedeEditar && tutorial}
-        <a class="enlace-boton" href={`#/tutoriales/${tutorial.id}/editar`}>
-          Editar borrador y pasos
-        </a>
-      {/if}
-
-      {#if puedeRevisar && tutorial}
-        <a class="enlace-boton" href={`#/revisiones/${tutorial.id}`}>
-          Ir a revisión del tutorial
-        </a>
-      {/if}
+  {#if tutorial && (puedeEditar || puedeRevisar)}
+    <div class="barra-acciones-vista barra-lector">
+      <div class="acciones-celda">
+        {#if puedeEditar}
+          <a class="enlace-boton" href={`#/tutoriales/${tutorial.id}/editar`}>
+            <PencilLine size={17} /> Editar borrador y pasos
+          </a>
+        {/if}
+        {#if puedeRevisar}
+          <a class="enlace-boton" href={`#/revisiones/${tutorial.id}`}>
+            <ClipboardCheck size={17} /> Ir a revisión del tutorial
+          </a>
+        {/if}
+      </div>
     </div>
-  </div>
+  {/if}
+
+  <header class="cabecera-lector">
+    <h1 id="titulo-principal" tabindex="-1" bind:this={encabezadoPrincipal}>
+      {tutorial?.titulo ?? 'Detalle del tutorial'}
+    </h1>
+    {#if !cargando && !error && tutorial?.descripcion}
+      <p class="descripcion-lectura">{tutorial.descripcion}</p>
+    {/if}
+  </header>
 
   {#if cargando}
     <p role="status" class="bloque-estado">Cargando información y pasos del tutorial...</p>
@@ -210,21 +224,18 @@
     {#if fechaCopia}
       <p class="mensaje-aviso" role="status">Copia pública guardada el {formatearFecha(fechaCopia)}. Las referencias visuales requieren conexión.</p>
     {/if}
-    <article class="tarjeta-resumen" aria-labelledby="nombre-tutorial-detalle">
-      <h2 id="nombre-tutorial-detalle">{tutorial.titulo}</h2>
-      {#if tutorial.descripcion}<p class="descripcion-lectura">{tutorial.descripcion}</p>{/if}
-
-      <dl class="lista-metadatos">
+    <div class="resumen-lector">
+      <dl class="metadatos-lector">
         <div>
-          <dt>Categoría</dt>
+          <dt><Tag size={14} /> Categoría</dt>
           <dd>{tutorial.categorias?.nombre ?? 'Sin categoría'}</dd>
         </div>
         <div>
-          <dt>Formato</dt>
+          <dt><Layers size={14} /> Formato</dt>
           <dd>{mostrarFormato(tutorial.formato)}</dd>
         </div>
         <div>
-          <dt>Estado</dt>
+          <dt><BookOpen size={14} /> Estado</dt>
           <dd>
             <span class="etiqueta-estado estado-{tutorial.estado}">
               {nombreEstado(tutorial.estado)}
@@ -233,14 +244,22 @@
         </div>
 
       </dl>
-      {#if pasos.length > 0}
-        <button type="button" class="boton-secundario acceso-pasos" onclick={() => encabezadoPasos?.focus()}>
-          Ir a los pasos
-        </button>
-      {/if}
-    </article>
+      <div class="acciones-celda accesos-lector">
+        {#if pasos.length > 0}
+          <button type="button" class="boton-secundario acceso-pasos" onclick={() => encabezadoPasos?.focus()}>
+            Ir a los pasos <ArrowDown size={16} />
+          </button>
+        {/if}
+        {#if paqueteVisible}
+          <button type="button" class="boton-secundario" onclick={() => document.getElementById('titulo-paquete-practica')?.focus()}>
+            <Package size={16} /> Ver paquete de práctica
+          </button>
+        {/if}
+      </div>
+    </div>
 
-    <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-detalle">
+    <div class="distribucion-lector" class:lector-con-paquete={Boolean(paqueteVisible)}>
+    <section class="bloque-seccion seccion-pasos-tutorial" aria-labelledby="subtitulo-pasos-detalle">
       <h2 id="subtitulo-pasos-detalle" tabindex="-1" bind:this={encabezadoPasos}>Pasos del tutorial</h2>
 
       {#if pasos.length === 0}
@@ -257,15 +276,16 @@
       {/if}
     </section>
 
-    {#if paquete && tutorial?.estado === 'publicado' && !fechaCopia}
+    {#if paqueteVisible}
       <PagoPaquete
-        {paquete}
+        paquete={paqueteVisible}
         {pedidoInicial}
         {cupon}
         {llegada}
         {onCuponGastado}
       />
     {/if}
+    </div>
 
     {#if puedeVerRevisiones && !fechaCopia}
       <section class="bloque-seccion" aria-labelledby="subtitulo-historial-rev">

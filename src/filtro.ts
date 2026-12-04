@@ -3,6 +3,7 @@ import { ESTADOS_TUTORIAL } from './estado';
 import type { EstadoTutorial } from './tipos';
 
 export type FiltroTutorial = EstadoTutorial | 'todos';
+export type OrdenBiblioteca = 'relevancia' | 'recientes' | 'titulo';
 
 const CLAVE_FILTRO = 'tutorhub.filtro.estado';
 

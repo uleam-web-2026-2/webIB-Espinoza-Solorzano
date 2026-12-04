@@ -1,4 +1,12 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import Eye from '@lucide/svelte/icons/eye';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
+  import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
+  import Mail from '@lucide/svelte/icons/mail';
+  import Minus from '@lucide/svelte/icons/minus';
+  import ShieldCheck from '@lucide/svelte/icons/shield-check';
+  import UserRound from '@lucide/svelte/icons/user-round';
   import { sesion } from './sesion.svelte';
   import { supabase } from './supabase';
 
@@ -7,6 +15,7 @@
   let contrasena = $state('');
   let confirmacion = $state('');
   let aceptaContacto = $state(false);
+  let mostrarContrasena = $state(false);
 
   let inputNombre = $state<HTMLInputElement | null>(null);
   let inputCorreo = $state<HTMLInputElement | null>(null);
@@ -188,7 +197,7 @@
   }
 </script>
 
-<section class="seccion-acceso" aria-labelledby="titulo-principal">
+<section class="seccion-acceso seccion-registro" aria-labelledby="titulo-principal">
 
   {#if sesion.cargando}
     <p role="status" class="bloque-estado">Comprobando sesión activa...</p>
@@ -204,9 +213,10 @@
       <a class="enlace-boton" href="#/acceso">Gestionar sesión</a>
     </div>
   {:else}
-    <p class="texto-secundario">
-      Las cuentas nuevas se registran inicialmente con el rol <strong>Creador</strong> para redactar y enviar tutoriales a revisión.
-    </p>
+    <header class="cabecera-formulario-cuenta">
+      <span class="icono-formulario-cuenta"><UserRound size={23} /></span>
+      <div><h2>Datos de tu cuenta</h2><p>Confirma tu correo para empezar a crear y guardar tutoriales.</p></div>
+    </header>
 
     {#if exito}
       <div class="tarjeta-resumen" role="status">
@@ -217,9 +227,9 @@
       </div>
     {/if}
 
-    <form onsubmit={registrarCuenta} novalidate aria-labelledby="titulo-principal">
+    <form class="registro-formulario" onsubmit={registrarCuenta} novalidate aria-labelledby="titulo-principal">
       <div class="grupo-campo">
-        <label for="nombre-registro">Nombre completo (obligatorio)</label>
+        <label for="nombre-registro"><UserRound size={17} /> Nombre completo (obligatorio)</label>
         <input
           bind:this={inputNombre}
           id="nombre-registro"
@@ -241,7 +251,7 @@
       </div>
 
       <div class="grupo-campo">
-        <label for="correo-registro">Correo electrónico (obligatorio)</label>
+        <label for="correo-registro"><Mail size={17} /> Correo electrónico (obligatorio)</label>
         <input
           bind:this={inputCorreo}
           id="correo-registro"
@@ -265,12 +275,13 @@
       </div>
 
       <div class="grupo-campo">
-        <label for="contrasena-registro">Contraseña (obligatorio)</label>
-        <input
+        <label for="contrasena-registro"><LockKeyhole size={17} /> Contraseña (obligatorio)</label>
+        <div class="campo-clave">
+          <input
           bind:this={inputContrasena}
           id="contrasena-registro"
           name="contrasena"
-          type="password"
+          type={mostrarContrasena ? 'text' : 'password'}
           bind:value={contrasena}
           autocomplete="new-password"
           minlength="8"
@@ -279,21 +290,12 @@
           aria-describedby={errorContrasena
             ? 'contrasena-registro-ayuda contrasena-registro-error'
             : 'contrasena-registro-ayuda'}
-        />
-
-        <div id="contrasena-registro-ayuda" class="texto-secundario">
-          <p>La contraseña debe incluir:</p>
-          <ul>
-            {#each requisitosContrasena as req (req.texto)}
-              <li>
-                <span aria-hidden="true">{req.cumple ? '✓' : '○'}</span>
-                <span class="visually-hidden">
-                  {req.cumple ? 'Cumplido: ' : 'Pendiente: '}
-                </span>
-                {req.texto}
-              </li>
-            {/each}
-          </ul>
+          />
+          <button type="button" class="boton-secundario mostrar-clave" aria-controls="contrasena-registro confirmacion-registro"
+            aria-label={mostrarContrasena ? 'Ocultar contraseñas' : 'Mostrar contraseñas'}
+            onclick={() => mostrarContrasena = !mostrarContrasena}>
+            {#if mostrarContrasena}<EyeOff size={18} />{:else}<Eye size={18} />{/if}
+          </button>
         </div>
 
         {#if errorContrasena}
@@ -304,12 +306,12 @@
       </div>
 
       <div class="grupo-campo">
-        <label for="confirmacion-registro">Confirmar contraseña (obligatorio)</label>
+        <label for="confirmacion-registro"><LockKeyhole size={17} /> Confirmar contraseña (obligatorio)</label>
         <input
           bind:this={inputConfirmacion}
           id="confirmacion-registro"
           name="confirmacion"
-          type="password"
+          type={mostrarContrasena ? 'text' : 'password'}
           bind:value={confirmacion}
           autocomplete="new-password"
           required
@@ -324,7 +326,20 @@
         {/if}
       </div>
 
-      <div class="grupo-campo">
+      <div id="contrasena-registro-ayuda" class="registro-ancho texto-secundario">
+        <p>Requisitos de la contraseña</p>
+        <ul role="list">
+          {#each requisitosContrasena as req (req.texto)}
+            <li class:cumplido={req.cumple}>
+              {#if req.cumple}<Check size={15} />{:else}<Minus size={15} />{/if}
+              <span class="visually-hidden">{req.cumple ? 'Cumplido: ' : 'Pendiente: '}</span>
+              {req.texto}
+            </li>
+          {/each}
+        </ul>
+      </div>
+
+      <div class="grupo-campo registro-ancho">
         <label class="opcion-radio">
           <input
             type="checkbox"
@@ -335,12 +350,12 @@
         </label>
       </div>
 
-      <p class="texto-secundario">
-        Al crear una cuenta, revisa cómo tratamos tus datos en el
-        <a href="#/privacidad">Aviso de privacidad</a>.
+      <p class="texto-secundario registro-ancho registro-privacidad">
+        <ShieldCheck size={18} />
+        <span>Al crear una cuenta, revisa cómo tratamos tus datos en el <a href="#/privacidad">Aviso de privacidad</a>.</span>
       </p>
 
-      <div class="acciones-celda">
+      <div class="acciones-celda registro-ancho registro-acciones">
         <button type="submit" disabled={procesando}>
           {procesando ? 'Creando cuenta...' : 'Crear cuenta'}
         </button>

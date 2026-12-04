@@ -3,7 +3,7 @@
   "short_name": "TutorHub",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#20203d",
+  "theme_color": "#19182d",
   "background_color": "#ffffff",
   "icons": [
     {

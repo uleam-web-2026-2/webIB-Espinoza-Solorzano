@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import FileText from '@lucide/svelte/icons/file-text';
   import MarcaCaptura from './MarcaCaptura.svelte';
   import type { PasoTutorial } from './tipos';
 
@@ -36,12 +39,33 @@
 </script>
 
 {#if pasoActual}
-  <div class="visor-pasos">
+  <div class="visor-pasos" class:visor-con-indice={pasos.length > 1}>
+    {#if pasos.length > 1}
+      <nav class="indice-pasos-lector" aria-label="Índice de pasos">
+        <ol role="list">
+          {#each pasos as paso, indice (paso.id)}
+            <li>
+              <button
+                type="button"
+                aria-current={indice === indiceActual ? 'step' : undefined}
+                aria-label={`Ir al paso ${indice + 1}: ${paso.instruccion}`}
+                onclick={() => indiceActual = indice}
+              >
+                <span class="numero-indice">{indice + 1}</span>
+                <span class="texto-indice">{paso.instruccion}</span>
+              </button>
+            </li>
+          {/each}
+        </ol>
+      </nav>
+    {/if}
     <article class="item-paso visor-paso-tarjeta">
       <header class="barra-visor-pasos">
-        <div class="lectura-paso" aria-live="polite" aria-atomic="true">
+        <div class="resumen-paso">
           <p class="indicador-paso">Paso {indiceActual + 1} de {pasos.length}</p>
-          <p class="paso-encabezado">{pasoActual.instruccion}</p>
+          {#if pasos.length > 1}
+            <progress class="progreso-pasos" value={indiceActual + 1} max={pasos.length} aria-hidden="true"></progress>
+          {/if}
         </div>
 
         {#if pasos.length > 1}
@@ -52,18 +76,24 @@
               aria-disabled={indiceActual === 0}
               onclick={irAnterior}
             >
-              Anterior
+              <ArrowLeft size={16} /> Anterior
             </button>
             <button
               type="button"
               aria-disabled={indiceActual >= pasos.length - 1}
               onclick={irSiguiente}
             >
-              Siguiente
+              Siguiente <ArrowRight size={16} />
             </button>
           </div>
         {/if}
       </header>
+
+      <div class="lectura-paso" aria-live="polite" aria-atomic="true">
+        {#key pasoActual.id}
+          <p class="paso-encabezado">{pasoActual.instruccion}</p>
+        {/key}
+      </div>
 
       <MarcaCaptura
         capturaUrl={pasoActual.captura_url}
@@ -76,7 +106,7 @@
 
       {#if !ocultarImagenes && (pasoActual.captura_url || pasoActual.elemento_html || pasoActual.texto_elemento || pasoActual.pagina_url)}
         <details class="referencias-paso">
-          <summary>Referencias del paso</summary>
+          <summary><FileText size={16} /> Referencias del paso</summary>
           <ul class="paso-metadatos">
             {#if pasoActual.captura_url}
               <li>

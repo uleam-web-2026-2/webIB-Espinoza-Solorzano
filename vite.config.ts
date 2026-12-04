@@ -16,7 +16,11 @@ export default defineConfig(({ mode }) => {
         }
         const origen = new URL(env.VITE_SUPABASE_URL).origin
         const hash = createHash('sha256').update(plantilla).update(origen).update(Object.keys(bundle).sort().join('|'))
-        for (const archivo of ['index.html', 'public/manifest.webmanifest', 'public/favicon.svg', 'public/icono-192.png', 'public/icono-512.png']) {
+        for (const archivo of [
+          'index.html', 'public/manifest.webmanifest',
+          'public/icono-192.png', 'public/icono-512.png', 'public/tutorhub-mesa-estudio.webp',
+          'public/fonts/inter-latin.woff2',
+        ]) {
           hash.update(readFileSync(new URL(archivo, import.meta.url)))
         }
         const revision = hash.digest('hex').slice(0, 16)

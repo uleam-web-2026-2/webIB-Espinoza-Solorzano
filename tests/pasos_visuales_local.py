@@ -339,8 +339,8 @@ def iniciar_sesion(pagina, base: str, correo: str):
     pagina.goto(f'{base}/#/acceso')
     pagina.locator('#correo-auth').fill(correo)
     pagina.locator('#contrasena-auth').fill('clave-local-prueba')
-    pagina.locator('form button[type=submit]').click()
-    expect(pagina.get_by_role('button', name='Cerrar sesión')).to_be_visible()
+    pagina.get_by_role('button', name='Iniciar sesión', exact=True).click()
+    expect(pagina.get_by_role('button', name='Mi cuenta')).to_be_visible()
 
 
 def medir_marca(pagina, esperado_x: float, esperado_y: float):
@@ -450,7 +450,9 @@ def main():
 
             # 4. Revisor inspecciona los pasos visuales y aprueba
             p.goto(f'{base}/#/acceso')
+            p.get_by_role('button', name='Mi cuenta').click()
             p.get_by_role('button', name='Cerrar sesión').click()
+            expect(p.get_by_role('link', name='Iniciar sesi\u00f3n', exact=True)).to_be_visible()
             iniciar_sesion(p, base, 'dos@example.invalid')
             p.goto(f'{base}/#/revisiones/2')
             expect(p.get_by_text('Paso 1 de 3')).to_be_visible()
@@ -463,21 +465,30 @@ def main():
 
             # 5. Estudiante (sin sesión) recorre el tutorial en desktop y móvil
             p.goto(f'{base}/#/acceso')
+            p.get_by_role('button', name='Mi cuenta').click()
             p.get_by_role('button', name='Cerrar sesión').click()
+            expect(p.get_by_role('link', name='Iniciar sesi\u00f3n', exact=True)).to_be_visible()
             p.evaluate("localStorage.setItem('tutorhub.filtro.estado', 'borrador')")
             p.goto(f'{base}/#/')
             p.reload()
             expect(p.get_by_text('2 resultados', exact=True)).to_be_visible()
             expect(p.get_by_label('Filtrar por estado')).to_have_count(0)
-            buscar = p.get_by_role('searchbox', name='Buscar por título o categoría')
+            buscar = p.get_by_role('searchbox', name='Buscar en la biblioteca')
             buscar.fill('guia de respaldo')
             expect(p.get_by_text('1 resultado', exact=True)).to_be_visible()
             p.get_by_role('link', name='Abrir tutorial: Guía de respaldo', exact=False).click()
-            p.get_by_role('button', name='Volver al listado').click()
+            p.get_by_role('link', name='Volver', exact=True).click()
             expect(buscar).to_have_value('guia de respaldo')
             p.get_by_role('button', name='Limpiar', exact=True).click()
             expect(buscar).to_be_focused()
             expect(p.get_by_text('2 resultados', exact=True)).to_be_visible()
+            p.goto(f'{base}/#/inicio')
+            p.locator('.portada-destacado').click()
+            regresar = p.get_by_role('link', name='Volver', exact=True)
+            expect(regresar).to_have_count(1)
+            regresar.click()
+            expect(p).to_have_url(f'{base}/#/inicio')
+            p.get_by_role('link', name='Explorar biblioteca').click()
             p.set_viewport_size({'width': 390, 'height': 844})
             fichas = p.locator('.ficha-tutorial')
             assert fichas.nth(0).bounding_box()['x'] == fichas.nth(1).bounding_box()['x']
@@ -519,14 +530,22 @@ def main():
             expect(p.get_by_text('Paso 2 de 3')).to_be_visible()
             medir_marca(p, 0.13, 0.16)
 
+            indice = p.get_by_role('navigation', name='Índice de pasos')
+            primer_paso = indice.get_by_role('button', name='Ir al paso 1:', exact=False)
+            primer_paso.press('Enter')
+            expect(primer_paso).to_have_attribute('aria-current', 'step')
+            expect(primer_paso).to_be_focused()
+            expect(p.get_by_text('Paso 1 de 3')).to_be_visible()
+            medir_marca(p, 0.30, 0.40)
+
             # 6. Comprobar degradación limpia si falta una captura o falla la carga
             p.set_viewport_size({'width': 1280, 'height': 900})
             p.goto(f'{base}/#/tutoriales/4')
             expect(p.get_by_text('Paso 1 de 2')).to_be_visible()
-            expect(p.get_by_text('Paso con enlace temporal faltante.')).to_be_visible()
+            expect(p.locator('.lectura-paso').get_by_text('Paso con enlace temporal faltante.')).to_be_visible()
             p.get_by_role('button', name='Siguiente').click()
             expect(p.get_by_text('Paso 2 de 2')).to_be_visible()
-            expect(p.get_by_text('Segundo paso sin imagen disponible.')).to_be_visible()
+            expect(p.locator('.lectura-paso').get_by_text('Segundo paso sin imagen disponible.')).to_be_visible()
 
             # 7. Guardar sobre la copia local y recargar con el navegador sin red.
             EstadoSimulado.tutorial['estado'] = 'borrador'
@@ -586,7 +605,9 @@ def main():
             expect(p.locator('#editor-titulo')).to_have_value('Edición del servidor')
             expect(p.get_by_text('Conflicto:', exact=True)).to_have_count(0)
             p.goto(f'{base}/#/acceso')
+            p.get_by_role('button', name='Mi cuenta').click()
             p.get_by_role('button', name='Cerrar sesión').click()
+            expect(p.get_by_role('link', name='Iniciar sesi\u00f3n', exact=True)).to_be_visible()
             iniciar_sesion(p, base, 'dos@example.invalid')
             p.goto(f'{base}/#/tutoriales/2/editar')
             expect(p.get_by_text('Acceso denegado:', exact=False)).to_be_visible()

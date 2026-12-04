@@ -720,16 +720,15 @@
 </script>
 
 <section class="editor-tutorial" aria-labelledby="titulo-principal">
-  <div class="barra-acciones-vista">
-    <div class="acciones-celda">
-      <a class="enlace-boton boton-secundario" href="#/">Volver a la biblioteca</a>
-      {#if tutorial}
+  {#if tutorial}
+    <div class="barra-acciones-vista">
+      <div class="acciones-celda">
         <a class="enlace-boton boton-secundario" href={`#/tutoriales/${tutorial.id}`}>
           Ver detalle del tutorial
         </a>
-      {/if}
+      </div>
     </div>
-  </div>
+  {/if}
 
   {#if sesion.cargando || cargando}
     <p role="status" class="bloque-estado">

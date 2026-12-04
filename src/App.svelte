@@ -1,5 +1,17 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
+  import House from '@lucide/svelte/icons/house';
+  import LibraryBig from '@lucide/svelte/icons/library-big';
+  import LogOut from '@lucide/svelte/icons/log-out';
+  import Menu from '@lucide/svelte/icons/menu';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Search from '@lucide/svelte/icons/search';
+  import ShieldCheck from '@lucide/svelte/icons/shield-check';
+  import UserRound from '@lucide/svelte/icons/user-round';
+  import X from '@lucide/svelte/icons/x';
 
   import Autenticacion from "./Autenticacion.svelte";
   import BandejaRevision from "./BandejaRevision.svelte";
@@ -34,7 +46,7 @@
   import { enviarTutorialRevision } from "./tutoriales";
   import { leerCatalogoPublico } from "./catalogoPublico";
   import { leerFiltro, guardarFiltro } from "./filtro";
-  import type { FiltroTutorial } from "./filtro";
+  import type { FiltroTutorial, OrdenBiblioteca } from "./filtro";
 
   import type {
     EstadoTutorial,
@@ -47,26 +59,72 @@
 
   // 1. ESTADO DE LA APLICACIÓN Y ENRUTADOR POR HASH
   let tutoriales = $state<TutorialConCategoria[]>([]);
+  let publicados = $derived(tutoriales.filter(tutorial => tutorial.estado === "publicado"));
+  let recientes = $derived(publicados.slice(0, 3));
+  let temasInicio = $derived.by(() => {
+    const temas = new Map<string, number>();
+    for (const tutorial of publicados) {
+      const nombre = tutorial.categorias?.nombre;
+      if (nombre) temas.set(nombre, (temas.get(nombre) ?? 0) + 1);
+    }
+    return [...temas].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es")).slice(0, 4);
+  });
   let filtro = $state<FiltroTutorial>("todos");
   let busquedaBiblioteca = $state("");
+  let categoriaBiblioteca = $state("");
+  let formatoBiblioteca = $state<TutorialConCategoria["formato"] | "">("");
+  let ordenBiblioteca = $state<OrdenBiblioteca>("relevancia");
+  let busquedaCabecera = $state("");
+  const vistaCompacta = window.matchMedia("(max-width: 61rem)");
+  let menuCompacto = $state(vistaCompacta.matches);
+  let menuEscritorio = $state(true);
+  let menuMovil = $state(false);
+  let menuVisible = $derived(menuCompacto ? menuMovil : menuEscritorio);
+  let cuentaAbierta = $state(false);
+  let cerrandoSesion = $state(false);
+  let errorCierre = $state("");
+  let controlCuenta = $state<HTMLElement>();
+  let botonCuenta = $state<HTMLButtonElement>();
+  let enlaceAcceso = $state<HTMLAnchorElement>();
+  let correoCuenta = $derived(sesion.actual?.user.email ?? "");
+  let nombreCuenta = $derived.by(() => {
+    const nombre = sesion.actual?.user.user_metadata.nombre;
+    return typeof nombre === "string" ? nombre.trim() : "";
+  });
+  let inicialesCuenta = $derived(
+    (nombreCuenta ? nombreCuenta.split(/\s+/).slice(0, 2).map(palabra => Array.from(palabra)[0]).join("")
+      : Array.from(correoCuenta).slice(0, 2).join("")).toLocaleUpperCase("es")
+  );
 
   const retornoRegistro = new URL(window.location.href).searchParams.get("confirmacion") === "registro";
   let ruta = $state(retornoRegistro ? "#/acceso" : window.location.hash || "#/inicio");
+  const nombresRutas = new Map([
+    ["#/inicio", "Inicio"], ["#/", "Biblioteca"], ["#/nuevo", "Nuevo tutorial"],
+    ["#/acceso", "Acceso"], ["#/registro", "Crear cuenta"],
+    ["#/privacidad", "Aviso de privacidad"], ["#/revisiones", "Bandeja de revisión"],
+  ]);
+  const RUTA_DETALLE = /^#\/tutoriales\/(\d+)$/;
+  const RUTA_EDITOR = /^#\/tutoriales\/(\d+)\/editar$/;
+  const RUTA_REVISION = /^#\/revisiones\/(\d+)$/;
+  let anterior = $state<string | null>(null);
+  let destinoRegreso = $derived(anterior ?? (ruta === "#/registro" ? "#/acceso"
+    : ruta === "#/" ? "#/inicio"
+    : RUTA_REVISION.test(ruta) ? "#/revisiones" : "#/"));
   let cupon = $state<Cupon | null>(recibirCupon());
   let errorConfirmacionRegistro = $state(false);
   let encabezadoPrincipal = $state<HTMLHeadingElement | null>(null);
   let navegacionInicial = true;
 
   let coincidenciaDetalle = $derived(
-    /^#\/tutoriales\/(\d+)$/.exec(ruta)
+    RUTA_DETALLE.exec(ruta)
   );
 
   let coincidenciaEditor = $derived(
-    /^#\/tutoriales\/(\d+)\/editar$/.exec(ruta)
+    RUTA_EDITOR.exec(ruta)
   );
 
   let coincidenciaRevision = $derived(
-    /^#\/revisiones\/(\d+)$/.exec(ruta)
+    RUTA_REVISION.exec(ruta)
   );
 
   let idTutorialDetalle = $derived(
@@ -88,28 +146,52 @@
   );
 
   // Actualizar el título del documento en cada transición SPA (WCAG 2.4.2).
-  let tituloVista = $derived.by(() => {
-    if (ruta === "#/inicio") return "Inicio | TutorHub";
-    if (ruta === "#/" || ruta === "") return "Biblioteca | TutorHub";
-    if (ruta === "#/nuevo") return "Nuevo tutorial | TutorHub";
-    if (ruta === "#/acceso") return "Acceso | TutorHub";
-    if (ruta === "#/registro") return "Crear cuenta | TutorHub";
-    if (ruta === "#/privacidad") return "Aviso de privacidad | TutorHub";
-    if (ruta === "#/revisiones") return "Bandeja de revisión | TutorHub";
-    if (idTutorialDetalle !== null) return "Detalle del tutorial | TutorHub";
-    if (idTutorialEditor !== null) return "Editor de tutorial | TutorHub";
-    if (idTutorialRevision !== null) return "Revisión del tutorial | TutorHub";
-    return "Página no encontrada | TutorHub";
-  });
+  let tituloVista = $derived(`${nombreRuta(ruta) ?? "Página no encontrada"} | TutorHub`);
+
+  function nombreRuta(destino: string): string | undefined {
+    if (RUTA_DETALLE.test(destino)) return "Detalle del tutorial";
+    if (RUTA_EDITOR.test(destino)) return "Editor de tutorial";
+    if (RUTA_REVISION.test(destino)) return "Revisión del tutorial";
+    return nombresRutas.get(destino);
+  }
+
+  function registrarEntrada(destino: string, origen: string | null): boolean {
+    const entrada = window.history.state?.tutorHubEntrada;
+    if (entrada?.ruta === destino) {
+      const previa = entrada.anterior;
+      anterior = typeof previa === "string" && previa !== destino && nombreRuta(previa) ? previa : null;
+      return true;
+    }
+    anterior = origen && origen !== destino && nombreRuta(origen) ? origen : null;
+    window.history.replaceState({
+      ...window.history.state,
+      tutorHubEntrada: { ruta: destino, anterior },
+    }, "");
+    return false;
+  }
+
+  function volver(evento: MouseEvent): void {
+    if (!anterior || evento.button !== 0 || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+    evento.preventDefault();
+    window.history.back();
+  }
 
   let tituloPrincipal = $derived.by(() => {
-    if (ruta === "#/inicio") return "Aprende, crea y comparte tutoriales";
+    if (ruta === "#/inicio") return "Aprende. Crea. Comparte.";
     if (ruta === "#/acceso") return "Acceso a TutorHub";
     return tituloVista.split(" | ")[0];
   });
 
   $effect(() => {
     document.title = tituloVista;
+  });
+
+  $effect(() => {
+    if (ruta !== "#/acceso" || !sesion.actual || sesion.cargando) return;
+    window.history.replaceState(window.history.state, "", "#/");
+    registrarEntrada("#/", anterior);
+    ruta = "#/";
+    void tick().then(() => encabezadoPrincipal?.focus());
   });
 
   let propietario: string | null | undefined;
@@ -220,6 +302,7 @@
   }
 
   onMount(() => {
+    registrarEntrada(ruta, null);
     filtro = leerFiltro();
     if (retornoRegistro) {
       void supabase.auth.initialize().then(({ error }) => {
@@ -228,6 +311,7 @@
         acceso.hash = "/acceso";
         window.history.replaceState(window.history.state, "", acceso);
         ruta = acceso.hash;
+        registrarEntrada(ruta, null);
       });
     }
     const { data: { subscription } } = supabase.auth.onAuthStateChange((evento, actual) => {
@@ -328,14 +412,76 @@
     evento.preventDefault();
     encabezadoPrincipal?.focus();
   }
+
+  function abrirBiblioteca(consulta: string, categoria = ""): void {
+    busquedaBiblioteca = consulta.trim();
+    categoriaBiblioteca = categoria;
+    formatoBiblioteca = "";
+    if (ruta === "#/") {
+      encabezadoPrincipal?.focus();
+    } else {
+      window.location.hash = "#/";
+    }
+  }
+
+  function buscarDesdeCabecera(evento: SubmitEvent): void {
+    evento.preventDefault();
+    abrirBiblioteca(busquedaCabecera);
+  }
+
+  function alternarMenu(): void {
+    if (menuCompacto) menuMovil = !menuMovil;
+    else menuEscritorio = !menuEscritorio;
+  }
+
+  function cerrarMenuCuenta(devolverFoco = false): void {
+    cuentaAbierta = false;
+    if (devolverFoco) botonCuenta?.focus();
+  }
+
+  async function cerrarSesion(): Promise<void> {
+    if (cerrandoSesion) return;
+    cerrandoSesion = true;
+    errorCierre = "";
+    try {
+      const { error } = await supabase.auth.signOut({ scope: "local" });
+      if (error) throw error;
+    } catch (err) {
+      errorCierre = traducirErrorUsuario(err, "No se pudo cerrar la sesión. Inténtalo de nuevo.");
+    } finally {
+      cerrandoSesion = false;
+    }
+  }
+
+  $effect(() => {
+    if (!sesion.actual && cuentaAbierta) {
+      cerrarMenuCuenta();
+      errorCierre = "";
+      void tick().then(() => enlaceAcceso?.focus());
+    }
+  });
 </script>
 
 <svelte:window
   onpageshow={(evento) => { if (evento.persisted) window.location.reload(); }}
+  onresize={() => menuCompacto = vistaCompacta.matches}
+  onpointerdown={(evento) => {
+    if (cuentaAbierta && evento.target instanceof Node && !controlCuenta?.contains(evento.target)) cerrarMenuCuenta();
+  }}
+  onkeydown={(evento) => {
+    if (cuentaAbierta && evento.key === "Escape" && !evento.defaultPrevented) {
+      evento.preventDefault();
+      cerrarMenuCuenta(true);
+    }
+  }}
   onhashchange={() => {
-    ruta = window.location.hash || "#/inicio";
+    menuMovil = false;
+    cerrarMenuCuenta();
+    const destino = window.location.hash || "#/inicio";
+    const entradaExistente = registrarEntrada(destino, ruta);
+    ruta = destino;
     if (!navegacionInicial) {
-      setTimeout(() => encabezadoPrincipal?.focus(), 0);
+      setTimeout(() => encabezadoPrincipal?.focus({ preventScroll: entradaExistente }), 0);
     }
   }}
 />
@@ -350,11 +496,75 @@
   </a>
 
   <div class="cabecera-interior">
-    <a class="marca-sitio" href="#/inicio">TutorHub</a>
+    <div class="cabecera-marca">
+      <button
+        class="boton-menu"
+        type="button"
+        aria-label={menuVisible ? "Ocultar navegación" : "Mostrar navegación"}
+        aria-controls="navegacion-principal"
+        aria-expanded={menuVisible}
+        onclick={alternarMenu}
+      >
+        {#if menuCompacto && menuVisible}<X size={21} />{:else}<Menu size={21} />{/if}
+      </button>
+      <a class="marca-sitio" href="#/inicio">
+        <img src="/icono-192.png" width="40" height="40" alt="" />
+        <span>Tutor<span class="marca-acento">Hub</span></span>
+      </a>
+    </div>
+    <form class="busqueda-cabecera" role="search" aria-label="Búsqueda global" onsubmit={buscarDesdeCabecera}>
+      <label for="busqueda-global" class="visually-hidden">Buscar en TutorHub</label>
+      <input id="busqueda-global" type="search" placeholder="Buscar tutoriales…" bind:value={busquedaCabecera} />
+      <button type="submit" aria-label="Buscar"><Search size={21} /></button>
+    </form>
+    <div class="cabecera-acciones">
+      <a class="enlace-boton accion-nuevo" href="#/nuevo" aria-label="Crear tutorial" aria-current={ruta === "#/nuevo" ? "page" : undefined}>
+        <Plus size={19} /> <span>Crear tutorial</span>
+      </a>
+      {#if sesion.actual}
+        <div class="control-cuenta" bind:this={controlCuenta} onfocusout={(evento) => {
+          if (evento.relatedTarget instanceof Node && !controlCuenta?.contains(evento.relatedTarget)) cerrarMenuCuenta();
+        }}>
+          <button class="accion-cuenta avatar-cuenta" type="button" bind:this={botonCuenta} aria-label="Mi cuenta"
+            aria-controls="panel-cuenta" aria-expanded={cuentaAbierta} onclick={() => cuentaAbierta = !cuentaAbierta}>
+            {#if inicialesCuenta}{inicialesCuenta}{:else}<UserRound size={19} />{/if}
+          </button>
+          <section id="panel-cuenta" class="panel-cuenta" aria-label="Mi cuenta" hidden={!cuentaAbierta}>
+            <header class="identidad-cuenta">
+              <span class="avatar-cuenta avatar-panel" aria-hidden="true">
+                {#if inicialesCuenta}{inicialesCuenta}{:else}<UserRound size={21} />{/if}
+              </span>
+              <div class="datos-cuenta">
+                {#if nombreCuenta}<strong>{nombreCuenta}</strong>{/if}
+                {#if correoCuenta}<span class:correo-secundario={nombreCuenta}>{correoCuenta}</span>{/if}
+                {#if sesion.perfil}
+                  <span class="rol-cuenta">{sesion.perfil.rol}</span>
+                {:else if sesion.cargando}
+                  <span class="correo-secundario" role="status">Cargando perfil…</span>
+                {/if}
+              </div>
+            </header>
+            <div class="salida-perfil">
+              <button class="salir-cuenta" type="button" onclick={cerrarSesion} aria-disabled={cerrandoSesion}>
+                <LogOut size={18} /> {cerrandoSesion ? "Cerrando sesión…" : "Cerrar sesión"}
+              </button>
+              {#if errorCierre}<p class="error-cuenta" role="alert">{errorCierre}</p>{/if}
+            </div>
+          </section>
+        </div>
+      {:else}
+        <a class="accion-cuenta" href="#/acceso" bind:this={enlaceAcceso} aria-label="Iniciar sesión" aria-current={ruta === "#/acceso" ? "page" : undefined}>
+          <UserRound size={19} />
+        </a>
+      {/if}
+    </div>
+  </div>
+</header>
 
-    <nav aria-label="Principal" class="nav-principal">
-      <ul class="lista-nav" role="list">
-        <li><a href="#/inicio" aria-current={ruta === "#/inicio" ? "page" : undefined}>Inicio</a></li>
+<nav id="navegacion-principal" aria-label="Principal" class="nav-principal" hidden={!menuVisible}>
+  <div class="nav-lateral">
+    <ul class="lista-nav" role="list">
+        <li><a href="#/inicio" aria-current={ruta === "#/inicio" ? "page" : undefined}><House size={18} /> Inicio</a></li>
         <li>
           <a
             href="#/"
@@ -362,15 +572,7 @@
               ? "page"
               : undefined}
           >
-            Biblioteca
-          </a>
-        </li>
-        <li>
-          <a
-            href="#/nuevo"
-            aria-current={ruta === "#/nuevo" ? "page" : undefined}
-          >
-            Nuevo tutorial
+            <LibraryBig size={18} /> Biblioteca
           </a>
         </li>
         <li>
@@ -380,28 +582,70 @@
               ? "page"
               : undefined}
           >
-            Bandeja de revisión
+            <ClipboardCheck size={18} /> Bandeja de revisión
           </a>
         </li>
-        <li>
-          <a
-            href="#/acceso"
-            aria-current={ruta === "#/acceso" ? "page" : undefined}
-          >
-            {sesion.actual
-              ? `Acceso (${sesion.perfil?.rol ?? "Sesión"})`
-              : "Acceso"}
-          </a>
-        </li>
-      </ul>
-    </nav>
+    </ul>
   </div>
-</header>
+</nav>
 
-<main id="contenido-principal" class:portada={ruta === "#/inicio"} class:pagina-acceso={ruta === "#/acceso" || ruta === "#/registro"} class:pagina-lectura={idTutorialDetalle !== null || idTutorialRevision !== null} class:pagina-creacion={ruta === "#/nuevo" || idTutorialEditor !== null}>
+{#snippet encabezadoVista()}
   <h1 id="titulo-principal" tabindex="-1" bind:this={encabezadoPrincipal}>
     {tituloPrincipal}
   </h1>
+{/snippet}
+
+<main
+  id="contenido-principal"
+  class:portada={ruta === "#/inicio"}
+  class:pagina-biblioteca={ruta === "#/" || ruta === ""}
+  class:pagina-acceso={ruta === "#/acceso" || ruta === "#/registro"}
+  class:pagina-inicio-sesion={ruta === "#/acceso" && !sesion.actual && !sesion.cargando}
+  class:pagina-privacidad={ruta === "#/privacidad"}
+  class:pagina-lectura={idTutorialDetalle !== null || idTutorialRevision !== null}
+  class:pagina-detalle={idTutorialDetalle !== null}
+  class:pagina-creacion={ruta === "#/nuevo" || idTutorialEditor !== null}
+  class:pagina-revisiones={ruta === "#/revisiones"}
+>
+  {#if ruta !== "#/inicio"}
+    <a class="regreso-seccion" href={destinoRegreso} onclick={volver}>
+      <ArrowLeft size={17} /> Volver
+    </a>
+  {/if}
+  {#if ruta === "#/inicio"}
+    <div class="portada-presentacion">
+      <div class="portada-texto">
+        {@render encabezadoVista()}
+        <div class="intro-acciones">
+          <p>Encuentra una guía paso a paso o comparte lo que sabes creando tu propio tutorial.</p>
+          <div class="portada-enlaces">
+            <a class="enlace-boton" href="#/">Explorar biblioteca <span aria-hidden="true">↗</span></a>
+            <a href={sesion.actual ? "#/nuevo" : "#/acceso"}>Crear un tutorial</a>
+          </div>
+        </div>
+      </div>
+      <div class="portada-visual">
+        <img src="./tutorhub-mesa-estudio.webp" alt="" width="900" height="1125" fetchpriority="high" />
+        {#if recientes[0]}
+          <a class="portada-destacado" href={`#/tutoriales/${recientes[0].id}`}>
+            <span>Último tutorial publicado</span>
+            <strong>{recientes[0].titulo}</strong>
+            <span class="portada-destacado-flecha" aria-hidden="true">↗</span>
+          </a>
+        {/if}
+      </div>
+    </div>
+  {:else if ruta === "#/privacidad"}
+    <header class="privacidad-presentacion">
+      <span class="privacidad-simbolo"><ShieldCheck size={32} /></span>
+      <div>
+        {@render encabezadoVista()}
+        <p>Conoce qué datos recoge TutorHub, cómo los usa y con quién puedes comunicarte.</p>
+      </div>
+    </header>
+  {:else if idTutorialDetalle === null || sesion.cargando}
+    {@render encabezadoVista()}
+  {/if}
 
   {#if cupon?.codigo === "BIENVENIDA10"}
     <p class="aviso-cupon" data-cupon={cupon.codigo}>
@@ -428,18 +672,29 @@
   {:else if sesion.cargando}
     <p role="status">Comprobando la sesión de TutorHub...</p>
   {:else if ruta === "#/inicio"}
-    <div class="intro-acciones">
-      <p>Encuentra una guía paso a paso o comparte lo que sabes creando tu propio tutorial.</p>
-      <a class="enlace-boton" href="#/">Explorar biblioteca</a>
-      <a href={sesion.actual ? "#/nuevo" : "#/acceso"}>Crear un tutorial</a>
-    </div>
-    <section aria-labelledby="recientes">
-      <h2 id="recientes">Tutoriales publicados recientemente</h2>
+    {#if !cargando && !error && temasInicio.length}
+      <section class="portada-temas" aria-labelledby="titulo-temas-inicio">
+        <h2 id="titulo-temas-inicio">Explora por categorías</h2>
+        <div class="temas-inicio">
+          {#each temasInicio as [nombre, cantidad] (nombre)}
+            <button type="button" onclick={() => abrirBiblioteca("", nombre)}>
+              <span class="tema-marca" aria-hidden="true"></span>
+              <span><strong>{nombre}</strong><small>{cantidad} {cantidad === 1 ? "tutorial" : "tutoriales"}</small></span>
+            </button>
+          {/each}
+        </div>
+      </section>
+    {/if}
+    <section class="portada-recientes" aria-labelledby="recientes">
+      <div class="portada-recientes-cabecera">
+        <h2 id="recientes">Tutoriales publicados recientemente</h2>
+        <a href="#/">Ver toda la biblioteca <span aria-hidden="true">→</span></a>
+      </div>
       {#if cargando}<p role="status">Cargando tutoriales…</p>
       {:else if error}<p role="alert">{error}</p><button onclick={() => void cargarTutoriales()}>Reintentar carga</button>
       {:else}
         {#if fechaCopia}<p role="status">Copia guardada el {formatearFechaCopia(fechaCopia)}</p>{/if}
-        <div class="fichas">{#each tutoriales.filter(t => t.estado === "publicado").slice(0, 3) as tutorial (tutorial.id)}
+        <div class="fichas">{#each recientes as tutorial (tutorial.id)}
           <FichaTutorial {tutorial} />
         {:else}<p>Todavía no hay tutoriales publicados.</p>{/each}</div>
       {/if}
@@ -450,7 +705,18 @@
         El enlace de confirmación no pudo validarse. Si ya confirmaste tu correo, inicia sesión.
       </p>
     {/if}
-    <Autenticacion />
+    {#if sesion.cargando}
+      <p role="status" class="bloque-estado">Comprobando sesión activa…</p>
+    {:else if !sesion.actual}
+      <div class="pasarela-acceso">
+        <Autenticacion />
+        <aside class="acceso-contexto" aria-labelledby="titulo-contexto-acceso">
+          <h2 id="titulo-contexto-acceso">Tus guías en TutorHub</h2>
+          <p>Inicia sesión para crear tutoriales, guardar borradores y gestionar tus publicaciones.</p>
+          <a href="#/">Consultar tutoriales sin cuenta <ArrowRight size={17} /></a>
+        </aside>
+      </div>
+    {/if}
 
   {:else if ruta === "#/registro"}
     <Registro />
@@ -483,14 +749,12 @@
     {#key idTutorialDetalle}
       <DetalleTutorial
         idTutorial={idTutorialDetalle}
+        bind:encabezadoPrincipal
         tutorialInicial={tutorialSeleccionado}
         cupon={cupon?.codigo ?? ""}
         llegada={cupon?.fechaLlegada ?? null}
         onCuponGastado={() => {
           cupon = null;
-        }}
-        onVolver={() => {
-          window.location.hash = "#/";
         }}
       />
     {/key}
@@ -506,6 +770,9 @@
       {tutoriales}
       {filtro}
       bind:busqueda={busquedaBiblioteca}
+      bind:categoriaActiva={categoriaBiblioteca}
+      bind:formatoActivo={formatoBiblioteca}
+      bind:orden={ordenBiblioteca}
       {cargando}
       {error}
       {cambiandoId}
@@ -521,8 +788,7 @@
     />
 
   {:else}
-    <section aria-labelledby="titulo-404" class="bloque-estado">
-      <h2 id="titulo-404">Página no encontrada</h2>
+    <section aria-labelledby="titulo-principal" class="bloque-estado vista-no-encontrada">
       <p>La dirección solicitada no corresponde a ninguna vista de TutorHub.</p>
       <p><a href="#/">Volver a Mis tutoriales</a></p>
     </section>
@@ -531,5 +797,6 @@
 </main>
 
 <footer class="pie-sitio">
-  <a href="#/privacidad">Aviso de privacidad</a>
+  <span>TutorHub</span>
+  <a href="#/privacidad"><ShieldCheck size={17} /> Aviso de privacidad</a>
 </footer>
