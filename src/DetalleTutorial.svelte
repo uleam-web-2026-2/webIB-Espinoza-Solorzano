@@ -97,23 +97,40 @@
     });
   }
 
+  
   async function obtenerContenido() {
-    if (sesion.actual && tutorialInicial?.estado !== 'publicado' && navigator.onLine) {
+    // Si hay una sesión activa, consultar primero con las credenciales
+    // del usuario, incluso cuando el tutorial ya está publicado.
+    if (sesion.actual && navigator.onLine) {
       try {
         const actual = await obtenerTutorialPorId(idTutorial);
-        if (actual?.estado !== 'publicado') {
-          const lista = actual ? await listarPasosTutorial(actual.id) : [];
-          return { tutorial: actual, pasos: lista, fecha: null };
+
+        if (actual) {
+          const lista = await listarPasosTutorial(actual.id);
+
+          return {
+            tutorial: actual,
+            pasos: lista,
+            fecha: null,
+          };
         }
       } catch (err) {
-        // El indicador del navegador puede seguir en línea cuando se pierde la red.
+        // Solo una caída de red permite recurrir al catálogo público.
         if (!esErrorDeRed(err)) throw err;
       }
     }
+
+    // Los visitantes sin sesión utilizan el catálogo público.
     const publico = await leerCatalogoPublico(idTutorial);
     const fila = publico.filas[0] ?? null;
-    return { tutorial: fila, pasos: fila?.pasos_tutorial ?? [], fecha: publico.fecha };
+
+    return {
+      tutorial: fila,
+      pasos: fila?.pasos_tutorial ?? [],
+      fecha: publico.fecha,
+    };
   }
+
 
   async function cargarHistorial(): Promise<void> {
     cargandoHistorial = true;
@@ -229,6 +246,14 @@
         <div>
           <dt><Tag size={14} /> Categoría</dt>
           <dd>{tutorial.categorias?.nombre ?? 'Sin categoría'}</dd>
+        </div>
+        <div>
+          <dt>
+            {tutorial.estado === 'en_revision'
+              ? 'Enviado por'
+              : tutorial.estado === 'publicado' ? 'Publicado por' : 'Creado por'}
+          </dt>
+          <dd>{tutorial.autor?.nombre ?? 'Autor no disponible'}</dd>
         </div>
         <div>
           <dt><Layers size={14} /> Formato</dt>

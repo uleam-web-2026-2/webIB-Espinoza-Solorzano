@@ -36,6 +36,10 @@
 <tr>
   <th scope="row" data-label="Título">{tutorial.titulo}</th>
 
+  <td data-label="Autor">
+    {tutorial.autor?.nombre ?? 'Autor no disponible'}
+  </td>
+
   <td data-label="Categoría">
     {tutorial.categorias?.nombre ?? 'Sin categoría'}
   </td>

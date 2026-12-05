@@ -63,8 +63,7 @@
     errorCarga = '';
 
     try {
-      const encontrado =
-        await obtenerTutorialPorId(idTutorial);
+      const encontrado = await obtenerTutorialPorId(idTutorial);
 
       if (!encontrado) {
         tutorial = null;
@@ -165,7 +164,6 @@
 
 <section class="revision-tutorial" aria-labelledby="titulo-principal">
   <div class="barra-acciones-vista">
-
     <div class="acciones-celda">
       <a class="enlace-boton boton-secundario" href="#/">
         Ir a la biblioteca
@@ -219,6 +217,10 @@
         <div>
           <dt>Categoría</dt>
           <dd>{tutorial.categorias?.nombre ?? 'Sin categoría'}</dd>
+        </div>
+        <div>
+          <dt>Enviado por</dt>
+          <dd>{tutorial.autor?.nombre ?? 'Autor no disponible'}</dd>
         </div>
         <div>
           <dt>Formato</dt>
@@ -360,6 +362,5 @@
         </form>
       {/if}
     </section>
-
   {/if}
 </section>

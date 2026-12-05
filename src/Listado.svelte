@@ -52,11 +52,17 @@
       .sort((a, b) => a.localeCompare(b, "es")),
   );
   let categoriaSeleccionada = $derived(categorias.includes(categoriaActiva) ? categoriaActiva : "");
-  let filtroActivo = $derived(sesion.actual ? filtro : "todos");
+  // El Revisor nunca puede filtrar ni mostrar borradores, aunque tenga un filtro antiguo guardado.
+  let filtroActivo = $derived(
+    sesion.perfil?.rol === "Revisor"
+      ? (filtro === "en_revision" || filtro === "publicado" ? filtro : "todos")
+      : sesion.actual ? filtro : "todos"
+  );
   let terminos = $derived([...new Set(normalizarBusqueda(busqueda).split(/\s+/).filter(Boolean))]);
   let hayFiltros = $derived(Boolean(busqueda || categoriaSeleccionada || formatoActivo || filtroActivo !== "todos" || orden !== "relevancia"));
   let tutorialesFiltrados = $derived.by(() => {
     const candidatos = tutoriales.filter((tutorial) =>
+      (sesion.perfil?.rol !== "Revisor" || tutorial.estado !== "borrador") &&
       (filtroActivo === "todos" || tutorial.estado === filtroActivo) &&
       (!categoriaSeleccionada || tutorial.categorias?.nombre === categoriaSeleccionada) &&
       (!formatoActivo || tutorial.formato === formatoActivo),
@@ -115,8 +121,8 @@
           Gestione sus borradores, agregue pasos desde «Editar borrador» y envíelos
           a revisión cuando estén listos.
         {:else if sesion.perfil?.rol === "Revisor"}
-          Consulte todos los tutoriales o abra la <a href="#/revisiones">Bandeja de revisión</a>
-          para evaluar entregas pendientes.
+          Consulte las guías que están en revisión y las que ya fueron publicadas. Abra la
+          <a href="#/revisiones">Bandeja de revisión</a> para evaluar entregas pendientes.
         {:else}
           Explore los tutoriales aprobados por la comunidad o <a href="#/acceso">inicie sesión</a>
           para gestionar contenido.
@@ -148,12 +154,14 @@
           <select
             id="filtro-estado"
             name="filtro-estado"
-            value={filtro}
+            value={filtroActivo}
             onchange={(evento) =>
               alCambiarFiltro(evento.currentTarget.value as FiltroTutorial)}
           >
             <option value="todos">Todos</option>
-            <option value="borrador">Borrador</option>
+            {#if sesion.perfil?.rol !== "Revisor"}
+              <option value="borrador">Borrador</option>
+            {/if}
             <option value="en_revision">En revisión</option>
             <option value="publicado">Publicado</option>
           </select>
@@ -254,6 +262,7 @@
         <thead>
           <tr>
             <th scope="col">Título</th>
+            <th scope="col">Autor</th>
             <th scope="col">Categoría</th>
             <th scope="col">Formato</th>
             <th scope="col">Estado</th>

@@ -51,7 +51,6 @@
 
 <section class="bandeja-revision" aria-labelledby="titulo-principal">
   <div class="barra-acciones-vista">
-
     {#if sesion.perfil?.rol === 'Revisor'}
       <button
         type="button"
@@ -121,7 +120,12 @@
               <div>
                 <p class="ficha-meta">{item.categorias?.nombre ?? 'Sin categoría'} · {mostrarFormato(item.formato)}</p>
                 <h3>{item.titulo}</h3>
-                <p class="fecha-entrega">Fecha de envío: <time datetime={item.fecha_actualizacion ?? item.fecha_creacion}>{formatearFecha(item.fecha_actualizacion ?? item.fecha_creacion)}</time></p>
+                <p class="fecha-entrega">
+                  Enviado por: <strong>{item.autor?.nombre ?? 'Autor no disponible'}</strong>
+                </p>
+                <p class="fecha-entrega">
+                  Fecha de envío: <time datetime={item.fecha_actualizacion ?? item.fecha_creacion}>{formatearFecha(item.fecha_actualizacion ?? item.fecha_creacion)}</time>
+                </p>
               </div>
               <span class="etiqueta-estado estado-{item.estado}">{nombreEstado(item.estado)}</span>
               <a class="enlace-boton" href={`#/revisiones/${item.id}`} aria-label={`Revisar tutorial: ${item.titulo}`}>Revisar tutorial</a>
