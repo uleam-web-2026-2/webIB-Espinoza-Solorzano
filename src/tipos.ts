@@ -1,3 +1,4 @@
+
 /*
  * TutorHub — Hito 2
  * Contrato de datos de las cinco entidades del modelo (Hito 1).
@@ -8,7 +9,8 @@
 export type EstadoTutorial = 'borrador' | 'en_revision' | 'publicado';
 export type FormatoTutorial = 'paso-a-paso' | 'video' | 'interactivo';
 export type Rol = 'Creador' | 'Revisor';
-export type ResultadoRevision = 'Aprobado' | 'Devuelto';
+export type DictamenRevision = 'Aprobado' | 'Devuelto';
+export type ResultadoRevision = DictamenRevision | 'Retirado';
 
 // 1. Tabla principal: tutoriales (entidad con máquina de estados)
 export interface Tutorial {
@@ -19,8 +21,8 @@ export interface Tutorial {
   estado: EstadoTutorial;
   fecha_creacion: string;
   fecha_actualizacion: string | null;
-  autor_id: number; // Relación N:1 -> usuarios.id
-  categoria_id: number; // Relación N:1 -> categorias.id
+  autor_id: number;
+  categoria_id: number;
 }
 
 // 2. Tabla relacionada en el detalle: pasos_tutorial
@@ -34,7 +36,7 @@ export interface PasoTutorial {
   elemento_html: string | null;
   texto_elemento: string | null;
   pagina_url: string | null;
-  tutorial_id: number; // Relación N:1 -> tutoriales.id
+  tutorial_id: number;
 }
 
 // 3. Tabla: usuarios
@@ -44,7 +46,7 @@ export interface Usuario {
   correo: string;
   rol: Rol;
   fecha_creacion: string;
-  auth_user_id: string | null; // Enlace opcional con auth.users de Supabase
+  auth_user_id: string | null;
 }
 
 // 4. Tabla: categorias
@@ -60,16 +62,20 @@ export interface Revision {
   observaciones: string | null;
   resultado: ResultadoRevision;
   fecha_revision: string;
-  tutorial_id: number; // Relación N:1 -> tutoriales.id
-  revisor_id: number; // Relación N:1 -> usuarios.id
+  tutorial_id: number;
+  revisor_id: number;
 }
 
 // Proyecciones de lectura con relaciones de PostgREST.
-// No representan tablas adicionales en Supabase.
+export interface AutorTutorial {
+  nombre: string;
+}
+
 export interface TutorialConCategoria extends Tutorial {
   categorias: {
     nombre: string;
   } | null;
+  autor?: AutorTutorial | null;
 }
 
 export interface TutorialConPasos extends Tutorial {
@@ -135,5 +141,3 @@ export interface AutorizacionDescargaPaquete {
   nombre_descarga: string;
   referencia_pago: string;
 }
-
-

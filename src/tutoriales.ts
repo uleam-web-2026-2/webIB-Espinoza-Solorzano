@@ -1,3 +1,4 @@
+
 import { traducirRespuestaHttp } from './errores';
 import { supabase } from './supabase';
 import type {
@@ -48,8 +49,21 @@ async function construirEncabezados(
 
 // El servidor comprueba los pasos después de bloquear el borrador.
 export async function enviarTutorialRevision(id: number): Promise<Tutorial> {
-  const { data, error, status } = await supabase.rpc('enviar_tutorial_revision', { p_tutorial_id: id });
-  if (error) throw new Error(traducirRespuestaHttp(status, error.message, 'enviar el tutorial a revisión'));
+  const { data, error, status } = await supabase.rpc(
+    'enviar_tutorial_revision',
+    { p_tutorial_id: id }
+  );
+
+  if (error) {
+    throw new Error(
+      traducirRespuestaHttp(
+        status,
+        error.message,
+        'enviar el tutorial a revisión'
+      )
+    );
+  }
+
   return data as Tutorial;
 }
 
@@ -57,27 +71,43 @@ export async function sincronizarBorradorOffline(
   tutorial: TutorialConCategoria,
   pasos: PasoTutorial[],
   operacion: string,
-): Promise<{ estado: 'conflicto' } | { estado: 'sincronizado'; tutorial: Tutorial; pasos: PasoTutorial[] }> {
-  const { data, error, status } = await supabase.rpc('sincronizar_borrador_offline', {
-    p_tutorial_id: tutorial.id,
-    p_fecha_esperada: tutorial.fecha_actualizacion,
-    p_operacion: operacion,
-    p_datos: {
-      titulo: tutorial.titulo,
-      descripcion: tutorial.descripcion,
-      formato: tutorial.formato,
-      categoria_id: tutorial.categoria_id,
-    },
-    p_pasos: pasos,
-  });
+): Promise<
+  { estado: 'conflicto' } |
+  { estado: 'sincronizado'; tutorial: Tutorial; pasos: PasoTutorial[] }
+> {
+  const { data, error, status } = await supabase.rpc(
+    'sincronizar_borrador_offline',
+    {
+      p_tutorial_id: tutorial.id,
+      p_fecha_esperada: tutorial.fecha_actualizacion,
+      p_operacion: operacion,
+      p_datos: {
+        titulo: tutorial.titulo,
+        descripcion: tutorial.descripcion,
+        formato: tutorial.formato,
+        categoria_id: tutorial.categoria_id,
+      },
+      p_pasos: pasos,
+    }
+  );
+
   if (error?.code === 'PGRST202') {
-    throw new Error('La sincronización requiere aplicar la migración del editor sin conexión en Supabase.');
+    throw new Error(
+      'La sincronización requiere aplicar la migración del editor sin conexión en Supabase.'
+    );
   }
-  if (error) throw new Error(traducirRespuestaHttp(status, error.message, 'sincronizar el borrador'));
+
+  if (error) {
+    throw new Error(
+      traducirRespuestaHttp(status, error.message, 'sincronizar el borrador')
+    );
+  }
+
   return data;
 }
 
-// Consultar un tutorial puntual por ID (para rutas directas al detalle, editor o revisión).
+// Consultar un tutorial puntual por ID.
+ // La política RLS de Supabase debe impedir que un Revisor lea borradores.
 export async function obtenerTutorialPorId(
   id: number
 ): Promise<TutorialConCategoria | null> {
@@ -86,7 +116,7 @@ export async function obtenerTutorialPorId(
   const url =
     `${URL_BASE}/rest/v1/tutoriales` +
     `?id=eq.${id}` +
-    `&select=*,categorias(nombre)` +
+    `&select=*,categorias(nombre),autor:usuarios(nombre)` +
     `&limit=1`;
 
   const respuesta = await fetch(url, {
@@ -109,10 +139,11 @@ export async function obtenerTutorialPorId(
   }
 
   const filas = (await respuesta.json()) as TutorialConCategoria[];
+
   return filas[0] ?? null;
 }
 
-// Consultar tutoriales pendientes en la Bandeja de revisión (estado = 'en_revision').
+// Consultar tutoriales pendientes en la Bandeja de revisión.
 export async function obtenerBandejaRevision(): Promise<{
   tutoriales: TutorialConCategoria[];
   fechaCopia: string | null;
@@ -121,7 +152,7 @@ export async function obtenerBandejaRevision(): Promise<{
 
   const url =
     `${URL_BASE}/rest/v1/tutoriales` +
-    `?select=*,categorias(nombre)` +
+    `?select=*,categorias(nombre),autor:usuarios(nombre)` +
     `&estado=eq.en_revision` +
     `&order=fecha_creacion.desc`;
 
@@ -162,7 +193,7 @@ export async function actualizarBorradorTutorial(
     `${URL_BASE}/rest/v1/tutoriales` +
     `?id=eq.${id}` +
     `&estado=eq.borrador` +
-    `&select=*,categorias(nombre)`;
+    `&select=*,categorias(nombre),autor:usuarios(nombre)`;
 
   const respuesta = await fetch(url, {
     cache: 'no-store',
@@ -202,15 +233,32 @@ export async function actualizarBorradorTutorial(
 }
 
 // Consultar categorías ordenadas alfabéticamente.
+// Consultar categorías ordenadas alfabéticamente.
 export async function listarCategorias(): Promise<Categoria[]> {
   asegurarConfiguracion();
 
+  const {
+    data: { session },
+    error: errorSesion,
+  } = await supabase.auth.getSession();
+
+  if (errorSesion) {
+    throw new Error('No se pudo comprobar la sesión para cargar las categorías.');
+  }
+
+  const encabezados: Record<string, string> = {
+    apikey: CLAVE_PUBLICA,
+  };
+
+  if (session) {
+    encabezados.Authorization = `Bearer ${session.access_token}`;
+  }
+
   const respuesta = await fetch(
-    `${URL_BASE}/rest/v1/categorias?select=*&order=nombre.asc`,
+    `${URL_BASE}/rest/v1/categorias?select=id,nombre,descripcion&order=nombre.asc`,
     {
-      headers: {
-        apikey: CLAVE_PUBLICA,
-      },
+      headers: encabezados,
+      cache: 'no-store',
     }
   );
 

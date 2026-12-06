@@ -1,4 +1,8 @@
 <script lang="ts">
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import Check from '@lucide/svelte/icons/check';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import X from '@lucide/svelte/icons/x';
   import {
     LARGO_MAXIMO_IDEA,
     solicitarSugerenciaTutorial,
@@ -50,7 +54,7 @@
     try {
       propuesta = await solicitarSugerenciaTutorial(idea);
       mensajeEstado =
-        'Propuesta generada. Revísala antes de aplicarla al formulario.';
+        'Propuesta lista. Revísala y pulsa «Aplicar al formulario» si deseas usarla.';
     } catch (err) {
       errorAsistente =
         err instanceof Error
@@ -83,7 +87,7 @@
     propuesta = null;
     confirmarReemplazo = false;
     mensajeEstado =
-      'Sugerencia aplicada al formulario. Puedes editar el título y la descripción antes de guardar el tutorial.';
+      'Sugerencia copiada al formulario. Falta elegir categoría y formato, y pulsar «Crear tutorial en borrador» para guardar.';
   }
 
   function cancelarReemplazo(): void {
@@ -94,16 +98,25 @@
     propuesta = null;
     confirmarReemplazo = false;
     mensajeEstado =
-      'Propuesta descartada. Puedes modificar tu idea o llenar el formulario manualmente.';
+      'Propuesta descartada. Puedes ajustar tu idea o llenar el formulario manualmente.';
   }
 </script>
 
 <section class="asistente-ia" aria-labelledby="titulo-asistente-ia">
-  <h2 id="titulo-asistente-ia">Asistente de redacción con IA (opcional)</h2>
+  <header class="cabecera-formulario-cuenta asistente-cabecera">
+    <span class="icono-formulario-cuenta" aria-hidden="true">
+      <Sparkles size={22} />
+    </span>
+    <div>
+      <p class="asistente-etiqueta">Opcional · Solo redacta, no guarda</p>
+      <h2 id="titulo-asistente-ia">Asistente de redacción con IA</h2>
+    </div>
+  </header>
+
   <p class="asistente-ayuda">
-    Describe en tus propias palabras qué quieres enseñar y genera una propuesta
-    de título y descripción. El tutorial solo se guarda cuando confirmes el
-    formulario.
+    Describe brevemente qué enseñarás para recibir una propuesta de
+    <strong>título</strong> y <strong>descripción</strong>. Nada se guarda hasta
+    confirmar el formulario principal.
   </p>
 
   <div class="asistente-campo">
@@ -141,7 +154,8 @@
       disabled={generando}
       aria-busy={generando ? 'true' : undefined}
     >
-      {generando ? 'Generando sugerencia...' : 'Generar sugerencia'}
+      <Sparkles size={16} aria-hidden="true" />
+      <span>{generando ? 'Generando sugerencia...' : 'Generar sugerencia'}</span>
     </button>
   </div>
 
@@ -158,6 +172,10 @@
   {#if propuesta}
     <div class="asistente-propuesta" aria-labelledby="titulo-propuesta-ia">
       <h3 id="titulo-propuesta-ia">Propuesta sugerida</h3>
+      <p class="asistente-propuesta-nota">
+        Aplicar solo copia estos dos campos al formulario; todavía no guarda el
+        borrador en TutorHub.
+      </p>
 
       <dl class="asistente-lista">
         <dt>Título sugerido</dt>
@@ -176,17 +194,19 @@
           <div class="asistente-acciones">
             <button
               type="button"
-              class="btn-asistente-primario"
+              class="btn-asistente-aplicar"
               onclick={aplicarPropuesta}
             >
-              Sí, reemplazar contenido
+              <Check size={16} aria-hidden="true" />
+              <span>Sí, reemplazar contenido</span>
             </button>
             <button
               type="button"
               class="btn-asistente-secundario"
               onclick={cancelarReemplazo}
             >
-              Cancelar y conservar mi texto
+              <X size={16} aria-hidden="true" />
+              <span>Cancelar y conservar mi texto</span>
             </button>
           </div>
         </div>
@@ -194,17 +214,19 @@
         <div class="asistente-acciones">
           <button
             type="button"
-            class="btn-asistente-primario"
+            class="btn-asistente-aplicar"
             onclick={intentarAplicar}
           >
-            Aplicar al formulario
+            <span>Aplicar al formulario</span>
+            <ArrowRight size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
             class="btn-asistente-secundario"
             onclick={descartarPropuesta}
           >
-            Descartar propuesta
+            <X size={16} aria-hidden="true" />
+            <span>Descartar propuesta</span>
           </button>
         </div>
       {/if}
@@ -217,54 +239,71 @@
     box-sizing: border-box;
     max-width: 100%;
     margin: 0 0 1.25rem 0;
-    padding: 1rem;
-    border: 1px solid #cbd5e1;
-    border-radius: 0.5rem;
-    background-color: #f8fafc;
-    color: #0f172a;
+    padding: clamp(1rem, 2.5vw, 1.5rem);
+    border: 1px solid var(--biblioteca-linea, #dce0ef);
+    border-radius: 0.75rem;
+    background-color: var(--biblioteca-papel, #eef0fa);
+    color: var(--biblioteca-tinta, #161932);
+  }
+
+  .asistente-cabecera {
+    align-items: flex-start;
+    margin-block-end: 0.75rem;
+  }
+
+  .asistente-etiqueta {
+    margin: 0 0 0.25rem 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: #4c2db8;
   }
 
   .asistente-ia h2 {
-    margin: 0 0 0.4rem 0;
-    font-size: 1.1rem;
-    color: #0f172a;
+    margin: 0;
+    font-size: clamp(1.12rem, 2.1vw, 1.38rem);
+    font-weight: 730;
+    line-height: 1.2;
+    color: var(--biblioteca-tinta, #161932);
   }
 
   .asistente-ayuda {
-    margin: 0 0 0.85rem 0;
-    font-size: 0.95rem;
-    color: #334155;
+    margin: 0 0 0.9rem 0;
+    font-size: 0.92rem;
+    color: #3f4663;
   }
 
   .asistente-campo {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.8rem;
   }
 
   .asistente-campo label {
-    font-weight: 600;
-    color: #0f172a;
+    font-size: 0.92rem;
+    font-weight: 650;
+    color: var(--biblioteca-tinta, #161932);
   }
 
   .asistente-campo textarea {
     box-sizing: border-box;
     width: 100%;
     max-width: 100%;
-    padding: 0.6rem 0.75rem;
-    border: 1px solid #64748b;
-    border-radius: 0.375rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid #9aa2be;
+    border-radius: 0.5rem;
     font: inherit;
-    color: #0f172a;
+    color: var(--biblioteca-tinta, #161932);
     background-color: #ffffff;
     resize: vertical;
   }
 
   .asistente-contador {
     margin: 0;
-    font-size: 0.85rem;
-    color: #475569;
+    font-size: 0.82rem;
+    color: #474e6b;
   }
 
   .asistente-acciones {
@@ -275,36 +314,58 @@
   }
 
   .btn-asistente-primario,
+  .btn-asistente-aplicar,
   .btn-asistente-secundario {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 2.65rem;
     padding: 0.55rem 0.95rem;
-    border-radius: 0.375rem;
+    border-radius: 0.5rem;
     font: inherit;
-    font-weight: 600;
+    font-size: 0.93rem;
+    font-weight: 650;
+    line-height: 1.25;
+    text-align: center;
     cursor: pointer;
     max-width: 100%;
   }
 
   .btn-asistente-primario {
-    border: 1px solid #1f4e79;
-    background-color: #1f4e79;
+    border: 1px solid var(--biblioteca-violeta, #7653e7);
+    background-color: var(--biblioteca-violeta, #7653e7);
     color: #ffffff;
   }
 
   .btn-asistente-primario:hover:not(:disabled) {
-    background-color: #163a5c;
+    background-color: #5b38cc;
+    border-color: #5b38cc;
+  }
+
+  .btn-asistente-aplicar {
+    border: 2px solid #5234b7;
+    background-color: var(--biblioteca-acento, #ded4ff);
+    color: var(--biblioteca-tinta, #161932);
+  }
+
+  .btn-asistente-aplicar:hover:not(:disabled) {
+    background-color: #cfc1ff;
+    border-color: #392466;
   }
 
   .btn-asistente-secundario {
-    border: 1px solid #1f4e79;
+    border: 1px solid #5c6380;
     background-color: #ffffff;
-    color: #1f4e79;
+    color: var(--biblioteca-tinta, #161932);
   }
 
   .btn-asistente-secundario:hover:not(:disabled) {
-    background-color: #eff6ff;
+    background-color: var(--biblioteca-fondo, #f5f7fc);
   }
 
   .btn-asistente-primario:disabled,
+  .btn-asistente-aplicar:disabled,
   .btn-asistente-secundario:disabled {
     opacity: 0.65;
     cursor: not-allowed;
@@ -312,8 +373,9 @@
 
   .asistente-ia textarea:focus-visible,
   .btn-asistente-primario:focus-visible,
+  .btn-asistente-aplicar:focus-visible,
   .btn-asistente-secundario:focus-visible {
-    outline: 3px solid #1f4e79;
+    outline: 3px solid #0b57d0;
     outline-offset: 2px;
   }
 
@@ -325,10 +387,10 @@
   }
 
   .asistente-alerta {
-    margin-top: 0.75rem;
+    margin-top: 0.85rem;
     padding: 0.75rem;
     border: 1px solid #b91c1c;
-    border-radius: 0.375rem;
+    border-radius: 0.5rem;
     background-color: #fef2f2;
     color: #7f1d1d;
   }
@@ -338,56 +400,66 @@
   }
 
   .asistente-estado {
-    margin: 0.75rem 0 0 0;
+    margin: 0.85rem 0 0 0;
     padding: 0.65rem 0.75rem;
     border: 1px solid #166534;
-    border-radius: 0.375rem;
+    border-radius: 0.5rem;
     background-color: #f0fdf4;
     color: #14532d;
-    font-size: 0.95rem;
+    font-size: 0.92rem;
   }
 
   .asistente-propuesta {
-    margin-top: 0.9rem;
-    padding: 0.9rem;
-    border: 1px solid #94a3b8;
-    border-radius: 0.375rem;
+    margin-top: 1rem;
+    padding: 0.95rem;
+    border: 1px solid var(--biblioteca-linea, #dce0ef);
+    border-inline-start: 4px solid var(--biblioteca-violeta, #7653e7);
+    border-radius: 0.55rem;
     background-color: #ffffff;
   }
 
   .asistente-propuesta h3 {
-    margin: 0 0 0.6rem 0;
+    margin: 0 0 0.25rem 0;
     font-size: 1rem;
-    color: #0f172a;
+    font-weight: 700;
+    color: var(--biblioteca-tinta, #161932);
+  }
+
+  .asistente-propuesta-nota {
+    margin: 0 0 0.7rem 0;
+    font-size: 0.86rem;
+    color: #474e6b;
   }
 
   .asistente-lista {
-    margin: 0 0 0.75rem 0;
+    margin: 0 0 0.85rem 0;
   }
 
   .asistente-lista dt {
-    font-weight: 600;
-    color: #1e293b;
-    margin-top: 0.45rem;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #474e6b;
+    margin-top: 0.55rem;
   }
 
   .asistente-lista dd {
     margin: 0.2rem 0 0 0;
-    color: #0f172a;
+    color: var(--biblioteca-tinta, #161932);
     overflow-wrap: anywhere;
   }
 
   .asistente-confirmacion {
-    margin-top: 0.75rem;
+    margin-top: 0.8rem;
     padding: 0.75rem;
     border: 1px solid #b45309;
-    border-radius: 0.375rem;
+    border-radius: 0.5rem;
     background-color: #fffbeb;
     color: #78350f;
   }
 
   .asistente-confirmacion p {
-    margin: 0 0 0.5rem 0;
+    margin: 0 0 0.55rem 0;
+    font-size: 0.92rem;
     font-weight: 600;
   }
 </style>

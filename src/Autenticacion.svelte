@@ -1,4 +1,11 @@
 <script lang="ts">
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import Eye from '@lucide/svelte/icons/eye';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
+  import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
+  import LogIn from '@lucide/svelte/icons/log-in';
+  import LogOut from '@lucide/svelte/icons/log-out';
+  import Mail from '@lucide/svelte/icons/mail';
   import {
     sesion,
   } from './sesion.svelte';
@@ -6,6 +13,7 @@
 
   let correo = $state('');
   let contrasena = $state('');
+  let mostrarContrasena = $state(false);
 
   let inputCorreo = $state<HTMLInputElement | null>(null);
   let inputContrasena = $state<HTMLInputElement | null>(null);
@@ -71,121 +79,72 @@
       procesando = false;
     }
   }
-
-  async function cerrarSesion(): Promise<void> {
-    procesando = true;
-    error = '';
-
-    try {
-      const { error: errorAuth } = await supabase.auth.signOut({
-        scope: 'local',
-      });
-
-      if (errorAuth) {
-        throw errorAuth;
-      }
-    } catch (err) {
-      error =
-        err instanceof Error
-          ? traducirErrorAuth(err.message)
-          : 'No se pudo cerrar la sesión.';
-    } finally {
-      procesando = false;
-    }
-  }
 </script>
 
 <section class="seccion-acceso" aria-labelledby="titulo-principal">
+  <header class="cabecera-formulario-cuenta">
+    <span class="icono-formulario-cuenta"><LogIn size={23} /></span>
+    <div><h2>Inicia sesión</h2><p>Usa el correo con el que creaste tu cuenta.</p></div>
+  </header>
 
+  <form onsubmit={iniciarSesion} novalidate aria-labelledby="titulo-principal">
+    <div class="grupo-campo">
+      <label for="correo-auth"><Mail size={17} /> Correo electrónico (obligatorio)</label>
+      <input
+        bind:this={inputCorreo}
+        id="correo-auth"
+        name="correo"
+        type="email"
+        bind:value={correo}
+        autocomplete="username"
+        autocorrect="off"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+        aria-invalid={errorCorreo ? 'true' : undefined}
+        aria-describedby={errorCorreo ? 'correo-auth-error' : undefined}
+      />
 
-  {#if sesion.cargando}
-    <p role="status" class="bloque-estado">Comprobando sesión activa...</p>
-  {:else if sesion.actual}
-    <div class="tarjeta-resumen" role="status">
-      <p>
-        <strong>Sesión iniciada:</strong> {sesion.actual.user.email}
-      </p>
-      <p>
-        <strong>Rol asignado:</strong>
-        {sesion.perfil ? sesion.perfil.rol : 'Comprobando perfil...'}
-      </p>
-    </div>
-
-    <div class="acciones-celda">
-      <a class="enlace-boton" href="#/">Ir a la biblioteca</a>
-
-      {#if sesion.perfil?.rol === 'Creador'}
-        <a class="enlace-boton" href="#/nuevo">Crear nuevo tutorial</a>
-      {:else if sesion.perfil?.rol === 'Revisor'}
-        <a class="enlace-boton" href="#/revisiones">Abrir Bandeja de revisión</a>
+      {#if errorCorreo}
+        <p id="correo-auth-error" class="mensaje-error" role="alert">
+          Ingrese su correo electrónico.
+        </p>
       {/if}
-
-      <button
-        type="button"
-        class="boton-secundario"
-        onclick={cerrarSesion}
-        disabled={procesando}
-      >
-        {procesando ? 'Cerrando sesión...' : 'Cerrar sesión'}
-      </button>
     </div>
-  {:else}
-    <p class="texto-secundario">
-      Ingrese con su cuenta de Creador o Revisor para gestionar tutoriales.
-    </p>
 
-    <form onsubmit={iniciarSesion} novalidate aria-labelledby="titulo-principal">
-      <div class="grupo-campo">
-        <label for="correo-auth">Correo electrónico (obligatorio)</label>
-        <input
-          bind:this={inputCorreo}
-          id="correo-auth"
-          name="correo"
-          type="email"
-          bind:value={correo}
-          autocomplete="username"
-          autocorrect="off"
-          autocapitalize="none"
-          spellcheck="false"
-          required
-          aria-invalid={errorCorreo ? 'true' : undefined}
-          aria-describedby={errorCorreo ? 'correo-auth-error' : undefined}
-        />
-
-        {#if errorCorreo}
-          <p id="correo-auth-error" class="mensaje-error" role="alert">
-            Ingrese su correo electrónico.
-          </p>
-        {/if}
-      </div>
-
-      <div class="grupo-campo">
-        <label for="contrasena-auth">Contraseña (obligatorio)</label>
+    <div class="grupo-campo">
+      <label for="contrasena-auth"><LockKeyhole size={17} /> Contraseña (obligatorio)</label>
+      <div class="campo-clave">
         <input
           bind:this={inputContrasena}
           id="contrasena-auth"
           name="contrasena"
-          type="password"
+          type={mostrarContrasena ? 'text' : 'password'}
           bind:value={contrasena}
           autocomplete="current-password"
           required
           aria-invalid={errorContrasena ? 'true' : undefined}
           aria-describedby={errorContrasena ? 'contrasena-auth-error' : undefined}
         />
-
-        {#if errorContrasena}
-          <p id="contrasena-auth-error" class="mensaje-error" role="alert">
-            Ingrese su contraseña.
-          </p>
-        {/if}
+        <button type="button" class="boton-secundario mostrar-clave" aria-controls="contrasena-auth"
+          aria-label={mostrarContrasena ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+          onclick={() => mostrarContrasena = !mostrarContrasena}>
+          {#if mostrarContrasena}<EyeOff size={18} />{:else}<Eye size={18} />{/if}
+        </button>
       </div>
 
-      <button type="submit" disabled={procesando}>
-        {procesando ? 'Ingresando...' : 'Iniciar sesión'}
-      </button>
-    </form>
-    <p>¿Todavía no tienes cuenta? <a href="#/registro">Crear cuenta</a></p>
-  {/if}
+      {#if errorContrasena}
+        <p id="contrasena-auth-error" class="mensaje-error" role="alert">
+          Ingrese su contraseña.
+        </p>
+      {/if}
+    </div>
+
+    <button type="submit" disabled={procesando}>
+      <LogIn size={17} /> {procesando ? 'Ingresando...' : 'Iniciar sesión'}
+    </button>
+  </form>
+  <p class="acceso-registro">¿Todavía no tienes cuenta? <a href="#/registro">Crear cuenta <ArrowRight size={15} /></a></p>
 
   {#if error}
     <p role="alert" class="mensaje-error">

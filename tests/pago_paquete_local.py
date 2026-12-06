@@ -386,8 +386,8 @@ def iniciar_sesion(pagina, base: str, correo: str):
     pagina.goto(f'{base}/#/acceso')
     pagina.locator('#correo-auth').fill(correo)
     pagina.locator('#contrasena-auth').fill('clave-local-prueba')
-    pagina.locator('form button[type=submit]').click()
-    expect(pagina.get_by_role('button', name='Cerrar sesión')).to_be_visible()
+    pagina.get_by_role('button', name='Iniciar sesión', exact=True).click()
+    expect(pagina.get_by_role('button', name='Mi cuenta')).to_be_visible()
 
 
 def llenar_y_pagar_modulo(pagina, tarjeta: str):
@@ -568,7 +568,9 @@ def main():
 
             # 6. Ana cierra sesión e ingresa de nuevo -> puede descargar sin volver a pagar
             p.goto(f'{app_base}/#/acceso')
+            p.get_by_role('button', name='Mi cuenta').click()
             p.get_by_role('button', name='Cerrar sesión').click()
+            expect(p.get_by_role('link', name='Iniciar sesi\u00f3n', exact=True)).to_be_visible()
             iniciar_sesion(p, app_base, 'ana@example.invalid')
             p.goto(f'{app_base}/#/tutoriales/10')
             expect(p.get_by_role('button', name='Descargar mi paquete')).to_be_visible()
@@ -579,7 +581,9 @@ def main():
 
             # 7. Luis: prueba cupón desconocido en UI ($10,00 con advertencia), luego limpia cupón y paga precio completo ($10,00)
             p.goto(f'{app_base}/#/acceso')
+            p.get_by_role('button', name='Mi cuenta').click()
             p.get_by_role('button', name='Cerrar sesión').click()
+            expect(p.get_by_role('link', name='Iniciar sesi\u00f3n', exact=True)).to_be_visible()
             iniciar_sesion(p, app_base, 'luis@example.invalid')
 
             p.evaluate("""() => {

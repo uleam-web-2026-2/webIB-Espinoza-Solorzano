@@ -362,3 +362,42 @@ Elegimos este mecanismo porque permite conservar la fecha junto a cada copia, si
 
 - `public/sw.js`
 - `src/App.svelte`
+
+## Hito 3
+
+### 1. Qué funciona sin conexión, por qué elegimos esa operación y cómo resolvemos un conflicto
+
+- **Qué elegimos:** Permitir la edición de tutoriales en estado `borrador` (título, descripción, formato, categoría y sus pasos) sin conexión desde el **Editor de tutorial**, guardando los cambios pendientes en **IndexedDB** (base local `tutorhub-editor`) con un aviso visible en pantalla de que existen cambios pendientes por sincronizar. Al recuperar la conexión, la aplicación sincroniza automáticamente mediante la función `public.sincronizar_borrador_offline`, enviando un identificador único de operación (`p_operacion`) que se registra en `tutorhub_interno.sincronizacion_borrador` para evitar duplicados si se pierde la respuesta de red. Para resolver conflictos, la función bloquea la fila del tutorial (`FOR UPDATE`) y verifica que el registro siga en estado `borrador` y que `fecha_actualizacion` coincida con `p_fecha_esperada`; si el tutorial cambió de estado o fue modificado desde otra sesión/ventana, devuelve `{"estado": "conflicto"}`, la fuente de verdad en Supabase prevalece sin sobrescribir silenciosamente los cambios ajenos y TutorHub avisa al usuario.
+- **Qué descartamos:** Almacenar los cambios pendientes en `localStorage` o `sessionStorage` (son síncronos, tienen menor capacidad y no estructuran bien borradores con múltiples pasos), habilitar escrituras sin conexión en todo el sistema (como revisiones o pagos), o aplicar la estrategia «el último que llega gana» sobrescribiendo el servidor sin verificar la versión previa.
+- **Por qué:** Los estudiantes suelen redactar guías en redes móviles limitadas o wifi universitario inestable; poder continuar editando un borrador y sus pasos sin señal evita la pérdida de trabajo. Guardar en IndexedDB sobrevive a recargas, y validar el estado y `fecha_actualizacion` en PostgreSQL junto con un recibo idempotente garantiza que ningún cambio sin conexión destruya una actualización más reciente ni duplique pasos al reintentar.
+
+### 2. Por qué el pago simulado necesita conexión
+
+- **Por qué:** La compra de un paquete de práctica en TutorHub depende de validar y registrar información compartida en la fuente de verdad: preparar el pedido en Supabase (`public.preparar_pedido_paquete`), comprobar si corresponde el cupón de primer pago (`BIENVENIDA10`), registrar la referencia aprobada (`public.registrar_pago_paquete`) y habilitar el permiso de descarga (`public.autorizar_descarga_paquete`). Permitir pagos sin conexión generaría pedidos inconsistentes, cobros duplicados o reutilización indebida de cupones sin respaldo en el servidor. Además, el componente `<modulo-pago>` se carga desde su propia URL externa en Render y queda excluido de la caché del service worker para que, sin conexión, TutorHub muestre un aviso claro sin romper el resto de la aplicación.
+
+### 3. Por qué usamos Lit para el módulo de pago
+
+- **Qué elegimos:** Construir el microfrontend `modulo-pago/` como un Web Component estándar (`<modulo-pago>`) con **Lit**, publicado en su propio servicio de Render (`https://tutorhub-modulo-pago.onrender.com/modulo-pago.js`) y cargado en tiempo de ejecución con `<script type="module">`, comunicándose únicamente mediante atributos (`monto`, `pedido`, `cupon`) y eventos personalizados (`pago-completado`, `pago-rechazado`).
+- **Qué descartamos:** Programar el pago directamente en Svelte dentro de la aplicación principal (elimina la independencia tecnológica y de despliegue entre microfrontends) o usar un framework más pesado que aumente innecesariamente el tamaño de descarga para un componente embebible puntual.
+- **Por qué:** Lit compila directamente sobre Custom Elements y Shadow DOM nativos con peso mínimo, encapsula sus propios estilos para no interferir con `src/app.css` de TutorHub y permite desplegar, actualizar o aislar fallos del módulo de pago sin recompilar ni romper la aplicación principal.
+
+### 4. Qué operaciones escriben varios datos juntos y qué función de Supabase garantiza que se guarden en conjunto
+
+- **Qué elegimos:** Encapsular las operaciones que modifican más de una tabla o exigen validación atómica en funciones PostgreSQL (`SECURITY DEFINER`) expuestas por Supabase vía `/rpc/`:
+  - `public.sincronizar_borrador_offline`: actualiza los datos del borrador en `public.tutoriales`, guarda los pasos modificados o nuevos en `public.pasos_tutorial` (invocando `public.guardar_paso_tutorial`) y registra el recibo de idempotencia en `tutorhub_interno.sincronizacion_borrador`.
+  - `public.registrar_revision_tutorial`: verifica la fecha esperada del tutorial, actualiza su estado en `public.tutoriales` (`publicado` o `borrador`) e inserta el dictamen con observaciones en `public.revisiones`.
+  - `public.guardar_paso_tutorial`, `public.eliminar_paso_tutorial`, `public.intercambiar_orden_pasos` y `public.enviar_tutorial_revision`: bloquean el borrador y mantienen consistentes el orden de los pasos, las validaciones de entrega y la fecha de actualización del tutorial.
+  - `public.preparar_pedido_paquete`, `public.registrar_pago_paquete` y `public.autorizar_descarga_paquete`: coordinan la creación del pedido, la aplicación única del cupón, el cambio a pagado y la autorización de descarga del paquete.
+- **Qué descartamos:** Ejecutar múltiples peticiones `POST` y `PATCH` encadenadas desde el navegador sin transacción en base de datos.
+- **Por qué:** Si el navegador realiza varias escrituras separadas y se corta la conexión o falla una política a mitad del proceso, los datos quedarían inconsistentes (por ejemplo, un tutorial aprobado sin su registro en `revisiones`, pasos con orden repetido o un pago aprobado sin acceso a la descarga). Las funciones RPC en PostgreSQL corren dentro de una única transacción atómica: se confirman todos los cambios en conjunto o se revierte toda la operación.
+
+### 5. Qué cambiamos gracias a las pruebas con usuarios
+
+- **Qué cambiamos:** *Pendiente de completar tras realizar las cinco sesiones de prueba con usuarios externos (P1 a P5) sobre la versión visual publicada.*
+- **Por qué:** *Pendiente de documentar con los problemas reales detectados, los puntajes SUS obtenidos y las evidencias de antes y después de cada mejora aplicada.*
+
+### 6. Qué hace el asistente con Gemini y cómo continúa el usuario si falla
+
+- **Qué elegimos:** Integrar un asistente opcional de redacción en la vista **Nuevo tutorial** (`#/nuevo`) respaldado por la Edge Function `asistente-tutorial` de Supabase, que consulta a **Google Gemini (`gemini-3.5-flash-lite`)** utilizando la clave `GEMINI_API_KEY` almacenada exclusivamente en secretos de Supabase. A partir de una idea breve escrita por el creador, devuelve una propuesta JSON con **título** y **descripción** que se muestra primero para revisión; el contenido solo se traslada al formulario al pulsar **Aplicar al formulario** (pidiendo confirmación si el usuario ya había escrito texto) y el tutorial nunca se guarda en Supabase hasta confirmar el formulario. Si la red o el servicio externo fallan, se muestra un aviso comprensible en español y el usuario continúa escribiendo y guardando el tutorial manualmente sin perder sus datos.
+- **Qué descartamos:** Llamar a Gemini directamente desde el frontend (expondría la clave API en el navegador), guardar automáticamente el tutorial con el texto generado sin confirmación del autor, o rellenar automáticamente campos relacionales y estructurales como categoría y formato.
+- **Por qué:** Mantener `GEMINI_API_KEY` en el servidor evita exponer credenciales, ubicar el asistente fuera del `<form>` principal separa con claridad sugerir de guardar, y la degradación manual garantiza que la creación de tutoriales siga operativa aunque el servicio de IA no esté disponible.

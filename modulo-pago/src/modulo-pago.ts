@@ -399,16 +399,16 @@ export class ModuloPago extends LitElement {
 
     .tarjeta {
       background-color: #ffffff;
-      border: 1px solid #dfe3f0;
-      border-radius: 1rem;
+      border: 1px solid #dce0ef;
+      border-radius: .75rem;
       overflow: hidden;
-      box-shadow: 0 10px 28px rgba(26, 22, 56, 0.1);
     }
 
     .cabecera {
-      background: linear-gradient(135deg, #1d1842 0%, #312570 100%);
+      background: linear-gradient(132deg, #161932, #30205e);
+      border-block-start: .3rem solid #a38afd;
       color: #ffffff;
-      padding: 1.35rem 1.5rem;
+      padding: clamp(1rem, 3vw, 1.5rem);
     }
 
     .cabecera-superior {
@@ -422,8 +422,7 @@ export class ModuloPago extends LitElement {
 
     h2 {
       margin: 0;
-      font-size: 1.25rem;
-      line-height: 1.25;
+      font: 750 clamp(1.4rem, 3vw, 1.75rem)/1.2 Inter, system-ui, sans-serif;
       color: #ffffff;
     }
 
@@ -431,22 +430,20 @@ export class ModuloPago extends LitElement {
       display: inline-block;
       padding: 0.2rem 0.7rem;
       border-radius: 999px;
-      background-color: #4c3cb5;
-      border: 1px solid #9e91f7;
-      color: #ffffff;
+      background-color: #ded4ff;
+      border: 1px solid #ded4ff;
+      color: #161932;
       font-size: 0.8125rem;
       font-weight: 700;
     }
 
     .resumen {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
       gap: 0.35rem 1rem;
       margin: 0;
-      padding: 0.9rem 1rem;
-      border-radius: 0.75rem;
-      background-color: rgba(15, 11, 41, 0.45);
-      border: 1px solid rgba(196, 187, 255, 0.28);
+      padding-block: .85rem 0;
+      border-block-start: 1px solid #8d829e;
     }
 
     dt {
@@ -461,6 +458,7 @@ export class ModuloPago extends LitElement {
       color: #ffffff;
       font-weight: 600;
       font-size: 0.9375rem;
+      font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
     }
 
@@ -477,17 +475,16 @@ export class ModuloPago extends LitElement {
     }
 
     .cuerpo {
-      padding: 1.35rem 1.5rem 1.5rem;
+      padding: clamp(1rem, 3vw, 1.5rem);
     }
 
     .nota {
       margin: 0 0 1rem;
       padding: 0.75rem 0.875rem;
-      background-color: #f3f0ff;
-      border: 1px solid #d9d1ff;
-      border-left: 4px solid #553ce0;
-      border-radius: 0.5rem;
-      color: #261b5e;
+      background-color: #f4f0ff;
+      border: 1px solid #dce0ef;
+      border-radius: .25rem;
+      color: #262140;
       font-size: 0.875rem;
     }
 
@@ -518,7 +515,7 @@ export class ModuloPago extends LitElement {
 
     .fila-doble {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
       gap: 0 1rem;
     }
 
@@ -548,9 +545,9 @@ export class ModuloPago extends LitElement {
     }
 
     input:focus-visible {
-      outline: 3px solid #553ce0;
+      outline: 3px solid #4e3675;
       outline-offset: 2px;
-      border-color: #553ce0;
+      border-color: #4e3675;
     }
 
     input:disabled {
@@ -590,19 +587,19 @@ export class ModuloPago extends LitElement {
       font: inherit;
       font-weight: 700;
       color: #ffffff;
-      background-color: #553ce0;
-      border: 2px solid #442cc7;
+      background-color: #7653e7;
+      border: 2px solid #7653e7;
       border-radius: 0.65rem;
       cursor: pointer;
       transition: background-color 0.15s ease;
     }
 
     button:hover:not(:disabled) {
-      background-color: #442cc7;
+      background-color: #5234b7;
     }
 
     button:focus-visible {
-      outline: 3px solid #553ce0;
+      outline: 3px solid #4e3675;
       outline-offset: 2px;
     }
 
@@ -629,8 +626,12 @@ export class ModuloPago extends LitElement {
     }
 
     .resultado:focus-visible {
-      outline: 3px solid #553ce0;
+      outline: 3px solid #4e3675;
       outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      input, button { transition: none; }
     }
 
     .resultado.listo {
