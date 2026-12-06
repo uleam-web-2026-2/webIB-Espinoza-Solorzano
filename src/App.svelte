@@ -720,9 +720,10 @@
         <div class="control-cuenta" bind:this={controlCuenta} onfocusout={(evento) => {
           if (evento.relatedTarget instanceof Node && !controlCuenta?.contains(evento.relatedTarget)) cerrarMenuCuenta();
         }}>
-          <button class="accion-cuenta avatar-cuenta" type="button" bind:this={botonCuenta} aria-label="Mi cuenta"
+          <button class="accion-cuenta avatar-cuenta" type="button" bind:this={botonCuenta}
+            aria-label={`Mi cuenta ${inicialesCuenta}`.trim()}
             aria-controls="panel-cuenta" aria-expanded={cuentaAbierta} onclick={() => cuentaAbierta = !cuentaAbierta}>
-            {#if inicialesCuenta}{inicialesCuenta}{:else}<UserRound size={19} />{/if}
+            {#if inicialesCuenta}{inicialesCuenta}{:else}<UserRound size={19} aria-hidden="true" />{/if}
           </button>
 
           <section id="panel-cuenta" class="panel-cuenta" aria-label="Mi cuenta" hidden={!cuentaAbierta}>
