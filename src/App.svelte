@@ -842,7 +842,7 @@
       </div>
 
       {#if destacado}
-        <section class="portada-ultimo" aria-labelledby="titulo-portada-ultimo">
+        <section class={`portada-ultimo formato-${destacado.formato}`} aria-labelledby="titulo-portada-ultimo">
           <h2 id="titulo-portada-ultimo"><BookOpen size={18} aria-hidden="true" /> Último tutorial publicado</h2>
           <p class="portada-ultimo-meta">
             {destacado.categorias?.nombre ?? 'Sin categoría'} · {mostrarFormato(destacado.formato)}
@@ -850,7 +850,7 @@
           <a class="portada-destacado" href={`#/tutoriales/${destacado.id}`}>
             <strong>{destacado.titulo}</strong>
             <span class="portada-destacado-icono" aria-hidden="true">
-              <ArrowRight class="portada-destacado-flecha" size={21} />
+              <ArrowRight size={21} />
             </span>
           </a>
           {#if destacado.descripcion}<p class="portada-ultimo-descripcion">{destacado.descripcion}</p>{/if}
