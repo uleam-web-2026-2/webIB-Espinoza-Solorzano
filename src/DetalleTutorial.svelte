@@ -329,6 +329,7 @@
             ocultarImagenes={Boolean(fechaCopia)}
             lecturaPublica={!sesion.actual}
             lecturaTematica
+            esVideo={tutorial.formato === 'video'}
             mantenerFocoEnControles={sesion.perfil?.rol === 'Revisor'}
           />
         {/if}

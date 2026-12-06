@@ -9,12 +9,12 @@
 ## 1. Direcciones y acceso
 
 - **Dirección del producto:** `https://webib-espinoza-solorzano.onrender.com/`
-- **Dirección del módulo de pago:** `https://tutorhub-modulo-pago.onrender.com/` (script del componente: `https://tutorhub-modulo-pago.onrender.com/modulo-pago.js`)
+- **Dirección del módulo de pago:** `https://tutorhub-modulo-pago.onrender.com/` (página independiente que carga `<modulo-pago>`).
 - **Ruta del registro:** `#/registro`
 - **Ruta del aviso de privacidad:** `#/privacidad`
-- **Usuarios de ejemplo por rol (cuentas de prueba sin contraseñas en el repositorio):**
-  - **Creador:** `creador.demo@tutorhub.example`
-  - **Revisor:** `revisor.demo@tutorhub.example`
+- **Usuarios de ejemplo por rol (cuentas exclusivas de demostración):**
+  - **Creador:** correo `creador.demo@tutorhub.example`, clave `juanito2323`.
+  - **Revisor:** correo `revisor.demo@tutorhub.example`, clave `revisor23134`.
 - **Registro de prueba:** tutorial con identificador `10` («Configuración de Git y control de versiones en VS Code»).
 - **Rol que no puede cambiarle el estado por API directa:** `Creador` (no puede pasar a `publicado`, ni devolver desde `en_revision`, ni modificar un tutorial una vez enviado a revisión; solo el `Revisor` puede dictaminar mediante la función `registrar_revision_tutorial`).
 - **Palabras de «Datos creíbles» legítimas en el negocio:** `prueba` (usada en el título obligatorio `Pago de prueba` del módulo de pago simulado y en los encabezados de las tarjetas ficticias de demostración).
@@ -25,12 +25,16 @@
 
 | Vista | Qué pide | A qué tabla | Con qué filtro u orden | Ruta | Mensaje de carga | Mensaje de «no hay datos» | Mensaje de error | ¿Funciona ya? |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Mis tutoriales** (Biblioteca) | Leer y enviar borrador a revisión | `tutoriales`, `categorias` (y RPC `enviar_tutorial_revision`) | `tutoriales?select=*,categorias(nombre)&order=fecha_creacion.desc` | `#/` | `Cargando tutoriales disponibles...` | `Todavía no hay tutoriales publicados.` / `Ningún tutorial coincide con la búsqueda y el filtro seleccionados.` | `No se pudieron cargar los tutoriales.` | **Sí** |
-| **Detalle del tutorial** | Leer tutorial, pasos e historial autorizado | `tutoriales`, `pasos_tutorial`, `revisiones` | `pasos_tutorial?tutorial_id=eq.ID&order=orden.asc` y `revisiones?tutorial_id=eq.ID&order=fecha_revision.desc` | `#/tutoriales/:id` | `Cargando información y pasos del tutorial...` | `Este tutorial todavía no tiene pasos registrados.` | `No se pudo cargar el detalle del tutorial.` | **Sí** |
+| **Inicio** | Mostrar el último tutorial publicado, categorías y publicaciones recientes | `tutoriales`, `categorias` | Solo publicados. Orden por `fecha_actualizacion` descendente, con `fecha_creacion` como alternativa | `#/inicio` | `Cargando tutoriales…` | `Todavía no hay tutoriales publicados.` | `No se pudieron cargar los tutoriales.` | **Sí** |
+| **Mis tutoriales** (Biblioteca) | Leer y enviar borrador a revisión | `tutoriales`, `categorias`, `usuarios` (y RPC `enviar_tutorial_revision`) | `order=fecha_creacion.desc`; visitante `estado=eq.publicado`; Revisor `estado=in.(en_revision,publicado)` | `#/` | `Cargando tutoriales disponibles...` | `Todavía no hay tutoriales disponibles. Cree su primer borrador en Nuevo tutorial.` / `Ningún tutorial coincide con la búsqueda y el filtro seleccionados.` | `No se pudieron cargar los tutoriales.` | **Sí** |
+| **Detalle del tutorial** | Leer tutorial, pasos e historial autorizado | `tutoriales`, `pasos_tutorial`, `revisiones` | Tutorial `id=eq.10`; pasos `tutorial_id=eq.10&order=orden.asc`; historial `tutorial_id=eq.10&order=fecha_revision.desc` | `#/tutoriales/10` | `Cargando información y pasos del tutorial...` | `El tutorial solicitado no existe o su cuenta no tiene permiso para consultarlo.` / `Este tutorial todavía no tiene pasos registrados.` | `No se pudo cargar el detalle del tutorial. Inténtelo nuevamente.` | **Sí** |
 | **Nuevo tutorial** | Leer categorías y crear borrador inicial | `categorias`, `usuarios`, `tutoriales` | `categorias?order=nombre.asc`; `POST /rest/v1/tutoriales` con `estado = 'borrador'` | `#/nuevo` | `Cargando categorías disponibles...` | `No hay categorías configuradas en este momento. Intente recargar más tarde.` | `No se pudieron cargar las categorías.` / `No se pudo guardar el tutorial. Inténtelo nuevamente.` | **Sí** |
-| **Editor de tutorial** | Leer, editar borrador, gestionar pasos y enviar a revisión | `tutoriales`, `categorias`, `pasos_tutorial`, `revisiones` (y RPC `guardar_paso_tutorial`, `eliminar_paso_tutorial`, `intercambiar_orden_pasos`, `enviar_tutorial_revision`) | `tutoriales?id=eq.ID`; `pasos_tutorial?tutorial_id=eq.ID&order=orden.asc` | `#/tutoriales/:id/editar` | `Comprobando permisos y cargando el borrador del tutorial...` | `El tutorial solicitado no existe o no pertenece a su cuenta.` | `No se pudo cargar el editor del tutorial. Inténtelo nuevamente.` | **Sí** |
-| **Bandeja de revisión** | Leer tutoriales pendientes de evaluación | `tutoriales`, `categorias` | `tutoriales?select=*,categorias(nombre)&estado=eq.en_revision&order=fecha_actualizacion.desc.nullslast,fecha_creacion.desc` | `#/revisiones` | `Cargando tutoriales enviados a revisión...` | `No hay tutoriales pendientes en estado «En revisión» en este momento.` | `No se pudo cargar la bandeja de revisión. Inténtelo nuevamente.` | **Sí** |
-| **Revisión del tutorial** | Leer entrega e historial y registrar dictamen atómico | `tutoriales`, `pasos_tutorial`, `revisiones` (y RPC `registrar_revision_tutorial`) | `tutoriales?id=eq.ID`; `pasos_tutorial?tutorial_id=eq.ID&order=orden.asc`; `revisiones?tutorial_id=eq.ID&order=fecha_revision.desc` | `#/revisiones/:id` | `Cargando tutorial, pasos e historial para revisión...` | `El tutorial solicitado no existe o ya no está disponible.` | `No se pudo cargar el tutorial para su revisión.` | **Sí** |
+| **Editor de tutorial** | Leer, editar borrador, gestionar pasos y enviar a revisión | `tutoriales`, `categorias`, `pasos_tutorial`, `revisiones` (y RPC `guardar_paso_tutorial`, `eliminar_paso_tutorial`, `intercambiar_orden_pasos`, `enviar_tutorial_revision`) | Tutorial `id=eq.19`; pasos `tutorial_id=eq.19&order=orden.asc` | `#/tutoriales/19/editar` (Creador demo) | `Comprobando permisos y cargando el borrador del tutorial...` | `El tutorial solicitado no existe o no pertenece a su cuenta.` | `No se pudo cargar el editor del tutorial. Inténtelo nuevamente.` | **Sí** |
+| **Bandeja de revisión** | Leer tutoriales pendientes de evaluación | `tutoriales`, `categorias`, `usuarios` | `estado=eq.en_revision&order=fecha_creacion.desc` | `#/revisiones` (Revisor demo) | `Cargando tutoriales enviados a revisión…` | `No hay tutoriales pendientes de revisión` | `No se pudo cargar la bandeja de revisión. Inténtelo nuevamente.` | **Sí** |
+| **Revisión del tutorial** | Leer entrega e historial y registrar dictamen atómico | `tutoriales`, `pasos_tutorial`, `revisiones` (y RPC `registrar_revision_tutorial`) | Tutorial `id=eq.8`; pasos `tutorial_id=eq.8&order=orden.asc`; historial `tutorial_id=eq.8&order=fecha_revision.desc` | `#/revisiones/8` (Revisor demo) | `Cargando tutorial, pasos e historial para revisión...` | `El tutorial solicitado no existe o ya no está disponible.` | `No se pudo cargar el tutorial para su revisión.` | **Sí** |
+| **Acceso** | Iniciar sesión por correo y contraseña | Supabase Auth | `signInWithPassword` | `#/acceso` | `Comprobando sesión activa…` | No aplica a este formulario | `No se pudo iniciar sesión.` | **Sí** |
+| **Registro** | Crear una cuenta y enviar confirmación por correo | Supabase Auth; `usuarios` al aprovisionar el perfil | `signUp`; asignación del rol Creador desde la base de datos | `#/registro` | `Creando cuenta...` | No aplica a este formulario | `No se pudo completar el registro.` | **Sí** |
+| **Aviso de privacidad** | Mostrar el aviso de tratamiento de datos | Contenido de la aplicación | Vista informativa sin consulta | `#/privacidad` | No aplica | No aplica | No aplica | **Sí** |
 
 ---
 
@@ -45,12 +49,13 @@
 | `usuarios` · consultar perfil | No | Solo el suyo | Solo el suyo | **Sí:** `usuarios_perfil_propio` |
 | `usuarios` · aprovisionar registro | No (automático al confirmar Auth) | Rol asignado en BD (`Creador`) | No aplica | **Sí:** trigger `trg_aprovisionar_perfil_registro` |
 | `tutoriales` · crear | No | Sí, propio y en `borrador` | No | **Sí:** `tutoriales_crear` |
-| `tutoriales` · editar campos en borrador | No | Solo sus borradores | No | **Sí:** `tutoriales_actualizar` (solo `titulo`, `descripcion`, `formato`, `categoria_id`) |
+| `tutoriales` · editar campos en borrador | No | Solo sus borradores | No | **Sí:** `tutoriales_editar` (solo `titulo`, `descripcion`, `formato`, `categoria_id`) |
 | `pasos_tutorial` · crear/editar/reordenar/eliminar | No | Solo en sus borradores | No | **Sí:** RPC `guardar_paso_tutorial`, `eliminar_paso_tutorial`, `intercambiar_orden_pasos` + trigger `trg_proteger_edicion_pasos_borrador` |
 | `tutoriales` · enviar a revisión | No | Solo sus borradores con ≥ 1 paso | No | **Sí:** RPC `enviar_tutorial_revision` |
 | `tutoriales` · aprobar/devolver | No | No | Sí (excepto autoría propia) | **Sí:** RPC `registrar_revision_tutorial` |
+| `tutoriales` · dar de baja un publicado | No | No | Sí, con motivo y excepto autoría propia | **Sí:** RPC `registrar_baja_tutorial`, registra «Retirado» y vuelve a Borrador en la misma transacción |
 | `revisiones` · leer | No | Solo de sus tutoriales | Todas | **Sí:** `revisiones_consultar` |
-| `revisiones` · crear | No | No | Sí (atómico al dictaminar) | **Sí:** RPC `registrar_revision_tutorial` (escritura directa revocada) |
+| `revisiones` · crear | No | No | Sí, al dictaminar o dar de baja | **Sí:** RPC `registrar_revision_tutorial` y `registrar_baja_tutorial` (escritura directa revocada) |
 | `eventos_embudo` · leer/registrar llegada y pago | No | Solo su registro | Todos | **Sí:** `eventos_embudo_consultar`, `eventos_embudo_crear`, `eventos_embudo_actualizar_operacion` |
 | `paquetes_practica` · leer catálogo | Sí (en publicados) | Sí | Sí | **Sí:** `paquetes_practica_consultar` |
 | `pedidos_paquete` · preparar, pagar y descargar | No | Solo su pedido propio | Solo su pedido propio | **Sí:** `pedidos_paquete_consultar_propio` + RPC `preparar_pedido_paquete`, `registrar_pago_paquete`, `autorizar_descarga_paquete` |
@@ -62,8 +67,8 @@
 - **La operación:** guardar cambios de un borrador de tutorial (`tutoriales`) y de sus pasos (`pasos_tutorial`) desde el Editor de tutorial cuando no hay conexión, dejando el registro en cola local con la marca visible «pendiente» en texto hasta que vuelva la red.
 - **Por qué esa:** gran parte de los estudiantes ecuatorianos redacta o corrige guías desde laboratorios universitarios congestionados o usando paquetes de datos móviles intermitentes en traslados; no pueden perder lo escrito ni esperar a volver a tener cobertura estable para conservar su avance en la plataforma.
 - **Por qué el pago no:** el pago representa una transacción verificable que debe autorizarse en línea en tiempo real contra la pasarela y confirmar el cambio de estado de pago en el servidor; validar tarjetas o emitir comprobantes de pago sin conexión permitiría aprobar operaciones falsas o duplicadas.
-- **La regla del conflicto:** al reconectar, Supabase compara la `fecha_actualizacion` del borrador local con la del servidor dentro de la misma transacción que guarda los cambios. Si el tutorial cambió o ya salió de Borrador, se muestra **Conflicto** y la edición queda en el dispositivo. El autor puede revisar su texto y elegir **Cargar versión del servidor** para descartar la copia local.
-- **Preparación de la prueba:** abrir primero el borrador en línea desde el editor. La sincronización en el despliegue requiere aplicar [`migracion_editor_offline.sql`](hito3/migracion_editor_offline.sql) en Supabase.
+- **La regla del conflicto:** al reconectar, `sincronizar_borrador_offline` compara la `fecha_actualizacion` del borrador local con la del servidor dentro de la misma transacción que guarda los cambios. Si el tutorial cambió o ya salió de Borrador, se muestra **Conflicto** y la edición queda en el dispositivo. El autor puede revisar su texto y elegir **Cargar versión del servidor** para descartar la copia local. La función está en [`migracion_editor_offline.sql`](hito3/migracion_editor_offline.sql).
+- **Preparación de la prueba:** iniciar sesión como Creador demo y abrir `#/tutoriales/19/editar` en línea antes de cortar la conexión.
 
 ---
 
@@ -91,15 +96,16 @@
 
 ## 6. El asistente con IA
 
-- **Qué hace:** en la vista `Nuevo tutorial` (`src/Formulario.svelte`), permite al Creador describir la guía por texto libre, foto o audio y propone automáticamente al menos `titulo`, `categoria`, `formato` y `descripcion` para que el autor los revise y confirme manualmente antes de guardar el borrador en Supabase.
+- **Qué hace:** en `#/nuevo`, el Creador describe la guía en texto libre. El asistente propone título y descripción. La persona decide si los aplica al formulario y después guarda el borrador manualmente.
 - **Proveedor que usa:** Google Gemini (modelo Flash en nivel gratuito), invocado exclusivamente desde el servidor sin exponer claves en el navegador.
-- **Función de Supabase que lo llama:** Edge Function `asistente` (`supabase/functions/asistente/index.ts`, pendiente de implementación y despliegue en Fase 6).
+- **Función de Supabase que lo llama:** Edge Function `asistente-tutorial` ([código](../supabase/functions/asistente-tutorial/index.ts)). El navegador llama a esa función y Gemini recibe la solicitud desde el servidor. Si el asistente falla, el formulario se puede completar y guardar manualmente.
 
 ---
 
 ## 7. El embudo
 
-- **Fecha de la publicación en red social:** *Pendiente de publicación*.
+- **Fecha de la publicación en red social:** sigue sin publicarse. El [borrador para Instagram y el registro de evidencias](hito3/red_social/README.md) están preparados.
+- **Enlace de campaña:** `https://webib-espinoza-solorzano.onrender.com/?ref=instagram`.
 - **Analítica web de un tercero:** Cloudflare Web Analytics (sin cookies).
 
 | Etapa del embudo | Tabla `eventos_embudo` (Supabase) | Cloudflare Web Analytics | Estadísticas de la red social |
@@ -116,9 +122,9 @@
 - ☑ Todas las vistas y todas las políticas
 - ☐ Cinco pruebas con sus cambios
 - ☐ Embudo medido con analítica de un tercero
-- ☐ Operación sin señal con su conflicto
-- ☑ Módulo de pago cargado desde su dirección (pendiente publicar integración en Render)
+- ☑ Operación sin señal con su conflicto (recarga, sincronización y conflicto verificados en pruebas de navegador con datos simulados)
+- ☑ Módulo de pago cargado desde su dirección
 - ☑ Instalable
-- ☐ Asistente con IA, sin claves en el navegador
-- ☑ Teclado y lector de pantalla
+- ☑ Asistente con IA, sin claves en el navegador (propuesta de texto comprobada en el sitio publicado)
+- ☐ Teclado y lector de pantalla (falta completar el ensayo con lector de pantalla)
 - ☑ Auditoría antes y después

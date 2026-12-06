@@ -11,6 +11,7 @@ export interface ErroresValidacionPaso {
 export interface ErroresValidacionRevision {
   resultado?: string;
   observaciones?: string;
+  enlace_verificado?: string;
 }
 
 export const PREFIJO_CAPTURA_BUCKET = '/capturas-tutoriales/';
@@ -18,10 +19,6 @@ export const PREFIJO_CAPTURA_BUCKET = '/capturas-tutoriales/';
 const PATRON_OBJETO_CAPTURA =
   /^\/capturas-tutoriales\/([1-9]\d*\/[a-zA-Z0-9._-]+\.(?:webp|png|jpg|jpeg))$/;
 
-/**
- * Devuelve la ruta interna `<tutorial_id>/<archivo>` únicamente si `capturaUrl`
- * corresponde a una referencia estable del bucket privado de capturas.
- */
 export function extraerObjetoBucket(
   capturaUrl: string | null | undefined
 ): string | null {
@@ -34,8 +31,6 @@ export function extraerObjetoBucket(
   return coincidencia ? coincidencia[1] : null;
 }
 
-// Acepta únicamente rutas relativas internas seguras (/ruta, nunca //externo ni /\)
-// o direcciones absolutas con protocolo http: o https: (bloquea javascript:, data:, vbscript:, file:).
 export function esUrlORutaValida(valor: string): boolean {
   const limpio = valor.trim();
   if (
@@ -59,7 +54,6 @@ export function esUrlORutaValida(valor: string): boolean {
   }
 }
 
-// Devuelve una URL segura lista para usarse en un atributo href/src, o null si es riesgosa.
 export function obtenerUrlSegura(
   valor: string | null | undefined
 ): string | null {
@@ -68,8 +62,33 @@ export function obtenerUrlSegura(
   return esUrlORutaValida(limpio) ? limpio : null;
 }
 
-// Compara el origen exacto (esquema, host y puerto) usando Origin API con respaldo new URL(),
-// rechazando orígenes opacos ("null") y evitando falsos positivos por startsWith().
+export function esUrlExternaHttp(valor: string): boolean {
+  const limpio = valor.trim();
+  if (
+    limpio.length === 0 ||
+    limpio.includes(' ') ||
+    limpio.includes('\\') ||
+    /[\u0000-\u001F\u007F]/.test(limpio)
+  ) {
+    return false;
+  }
+
+  try {
+    const u = new URL(limpio);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function pasosSinEnlaceVideo(
+  pasos: ReadonlyArray<{ orden: number; pagina_url?: string | null }>
+): number[] {
+  return pasos
+    .filter((paso) => !esUrlExternaHttp(paso.pagina_url ?? ''))
+    .map((paso) => paso.orden);
+}
+
 export function coincideOrigenConfiable(
   urlCandidata: string,
   urlConfiable: string
@@ -105,6 +124,8 @@ export function validarDatosPaso(campos: {
   posicion_x: number | string | undefined;
   posicion_y: number | string | undefined;
   pagina_url: string;
+  exigirEnlaceVideo?: boolean;
+  exigirCaptura?: boolean;
 }): ErroresValidacionPaso {
   const errores: ErroresValidacionPaso = {};
 
@@ -113,12 +134,19 @@ export function validarDatosPaso(campos: {
   }
 
   const captura = campos.captura_url.trim();
-  if (captura === '') {
-    errores.captura_url =
-      'Indique la dirección o ruta de la imagen de referencia (por ejemplo, /icono-512.png o https://...).';
-  } else if (!esUrlORutaValida(captura)) {
-    errores.captura_url =
-      'Ingrese una ruta interna que inicie con / (sin //) o una dirección web válida con http:// o https://.';
+  const capturaObligatoria =
+    !campos.exigirEnlaceVideo && campos.exigirCaptura !== false;
+
+  if (!campos.exigirEnlaceVideo) {
+    if (captura === '') {
+      if (capturaObligatoria) {
+        errores.captura_url =
+          'Indique la dirección o ruta de la imagen de referencia (por ejemplo, /icono-512.png o https://...).';
+      }
+    } else if (!esUrlORutaValida(captura)) {
+      errores.captura_url =
+        'Ingrese una ruta interna que inicie con / (sin //) o una dirección web válida con http:// o https://.';
+    }
   }
 
   const x = Number(campos.posicion_x);
@@ -144,7 +172,15 @@ export function validarDatosPaso(campos: {
   }
 
   const pagina = campos.pagina_url.trim();
-  if (pagina !== '' && !esUrlORutaValida(pagina)) {
+  if (campos.exigirEnlaceVideo) {
+    if (pagina === '') {
+      errores.pagina_url =
+        'En tutoriales de formato Video, el enlace del video (https://...) es obligatorio.';
+    } else if (!esUrlExternaHttp(pagina)) {
+      errores.pagina_url =
+        'Ingrese un enlace web válido para el video que inicie con https:// o http://.';
+    }
+  } else if (pagina !== '' && !esUrlORutaValida(pagina)) {
     errores.pagina_url =
       'La dirección de la página debe iniciar con http://, https:// o una ruta interna /.';
   }
@@ -154,7 +190,11 @@ export function validarDatosPaso(campos: {
 
 export function validarDictamenRevision(
   resultado: string,
-  observaciones: string
+  observaciones: string,
+  opciones?: {
+    requiereVerificarVideo?: boolean;
+    enlaceVerificado?: boolean;
+  }
 ): ErroresValidacionRevision {
   const errores: ErroresValidacionRevision = {};
 
@@ -166,6 +206,15 @@ export function validarDictamenRevision(
   if (resultado === 'Devuelto' && observaciones.trim() === '') {
     errores.observaciones =
       'Escriba las observaciones que el creador debe corregir antes de volver a enviar.';
+  }
+
+  if (
+    resultado === 'Aprobado' &&
+    opciones?.requiereVerificarVideo &&
+    !opciones.enlaceVerificado
+  ) {
+    errores.enlace_verificado =
+      'Confirme que abrió y verificó el enlace del video antes de aprobar el tutorial.';
   }
 
   return errores;
