@@ -34,6 +34,7 @@ class API(BaseHTTPRequestHandler):
     asistente_falla = False
     asistente_peticiones = []
     tutoriales_creados = []
+    datos_borrador = {}
     def log_message(self, *args):
         pass
     def respuesta(self, datos, status=200):
@@ -89,8 +90,14 @@ class API(BaseHTTPRequestHandler):
         elif '/rest/v1/rpc/' in url.path:
             funcion=url.path.rsplit('/',1)[-1]
             params=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            auth=self.headers.get('Authorization','')
             API.rpc_recibidas.append((funcion,params))
-            if funcion=='guardar_paso_tutorial':
+            if funcion=='sincronizar_borrador_offline' and auth.endswith('sesion-local-uno'):
+                API.datos_borrador = params['p_datos']
+                self.respuesta(dict(estado='sincronizado',
+                    tutorial={**tutorial(2,PRIVADO,'borrador'),**API.datos_borrador},
+                    pasos=params['p_pasos']))
+            elif funcion=='guardar_paso_tutorial':
                 self.respuesta({**{k[2:]:v for k,v in params.items()},'id':9,'orden':2})
             elif funcion=='enviar_tutorial_revision': self.respuesta(tutorial(2,PRIVADO,'en_revision'))
             elif funcion=='registrar_revision_tutorial':
@@ -110,10 +117,11 @@ class API(BaseHTTPRequestHandler):
         uno=auth.endswith('sesion-local-uno')
         dos=auth.endswith('sesion-local-dos')
         publicado=tutorial(1,PUBLICO,'publicado')
-        borrador=tutorial(2,PRIVADO,'borrador')
+        borrador={**tutorial(2,PRIVADO,'borrador'),**API.datos_borrador}
         entrega=tutorial(3,'Compartir materiales','en_revision')
         paso=dict(id=1,tutorial_id=1,orden=1,instruccion='Abra el aula',captura_url='/adjunto?firma=solo-fixture',
-                  posicion_x=.1,posicion_y=.2,elemento_html='marca-dom-privada',texto_elemento=None,pagina_url=None)
+                  posicion_x=.1,posicion_y=.2,elemento_html='marca-dom-privada',texto_elemento=None,
+                  pagina_url='https://example.org/practica')
         if tabla=='usuarios': self.respuesta([dict(id=1 if uno else 2,rol='Creador' if uno else 'Revisor')])
         elif tabla=='categorias': self.respuesta([dict(id=1,nombre='Docencia')])
         elif tabla=='pasos_tutorial': self.respuesta([paso])
@@ -125,7 +133,12 @@ class API(BaseHTTPRequestHandler):
                 esperando.set()
                 liberar.wait(7)
             filas=[publicado] + ([borrador,entrega] if uno or dos else [])
-            if 'estado' in q: filas=[f for f in filas if 'eq.'+f['estado']==q['estado'][0]]
+            estado = q.get('estado', [''])[0]
+            if estado.startswith('eq.'):
+                filas = [f for f in filas if f['estado'] == estado[3:]]
+            elif estado.startswith('in.('):
+                estados = estado[4:-1].split(',')
+                filas = [f for f in filas if f['estado'] in estados]
             if 'id' in q: filas=[f for f in filas if 'eq.'+str(f['id'])==q['id'][0]]
             if 'pasos_tutorial(' in q.get('select',[''])[0]:
                 for f in filas: f['pasos_tutorial']=[paso]
@@ -179,9 +192,31 @@ with tempfile.TemporaryDirectory() as dist, servidor(API) as api:
         p.wait_for_function('!!navigator.serviceWorker.controller')
         p.reload()
         expect(p.get_by_text(PUBLICO,exact=True)).to_be_visible()
+        expect(p.locator('#busqueda-global')).to_have_count(0)
+        expect(p.locator('#buscar-tutorial')).to_be_visible()
+        expect(p.locator('.accion-nuevo, #navegacion-principal a[href="#/revisiones"]')).to_have_count(0)
         accesibilidad(p)
         ir(p,base,'tutoriales/1')
         expect(p.get_by_text('Abra el aula',exact=False)).to_be_visible()
+        cabecera_lectura = p.locator('.cabecera-lector-tematica')
+        expect(cabecera_lectura.get_by_text('Docencia', exact=True)).to_be_visible()
+        expect(cabecera_lectura.get_by_text('1 paso', exact=True)).to_be_visible()
+        expect(p.get_by_role('button', name='Ir a los pasos')).to_have_count(0)
+        expect(p.get_by_text('Referencias del paso', exact=True)).to_have_count(0)
+        enlace_paso = p.get_by_role('link', name='Abrir página del paso (nueva pestaña)')
+        expect(enlace_paso).to_have_attribute('href', 'https://example.org/practica')
+        expect(enlace_paso).to_have_attribute('target', '_blank')
+        for ancho in (390, 1280):
+            p.set_viewport_size({'width': ancho, 'height': 800})
+            assert enlace_paso.evaluate("""enlace => {
+                const captura = enlace.parentElement.querySelector('.captura-visual');
+                return enlace.getBoundingClientRect().top >= captura.getBoundingClientRect().bottom &&
+                    enlace.offsetHeight >= 44 && getComputedStyle(enlace).textDecorationLine.includes('underline');
+            }""")
+        p.keyboard.press('Tab')
+        enlace_paso.focus()
+        expect(enlace_paso).to_be_focused()
+        assert enlace_paso.evaluate("e => e.matches(':focus-visible') && getComputedStyle(e).outlineStyle === 'solid'")
         accesibilidad(p)
         ir(p,base,'nuevo')
         p.get_by_role('button',name='Crear tutorial en borrador').click()
@@ -210,20 +245,83 @@ with tempfile.TemporaryDirectory() as dist, servidor(API) as api:
         p.set_viewport_size({'width':1280,'height':800})
         expect(p.get_by_role('navigation', name='Principal').get_by_role('link', name='Biblioteca')).to_be_visible()
         expect(p.get_by_role('link', name='Crear tutorial', exact=True)).to_be_visible()
+        expect(p.locator('#navegacion-principal a[href="#/revisiones"]')).to_have_count(0)
+        accesibilidad(p)
+        p.set_viewport_size({'width':390,'height':844})
+        expect(p.locator('#caption-tutoriales')).to_be_visible()
+        assert p.locator('#caption-tutoriales').evaluate('e => e.offsetWidth === e.closest("table").offsetWidth')
+        filtros_estado = p.get_by_role('group', name='Filtrar tutoriales por estado')
+        borradores = filtros_estado.get_by_role('button', name='Borrador 1')
+        borradores.press('Enter')
+        expect(borradores).to_have_attribute('aria-pressed', 'true')
+        expect(p.locator('tbody tr')).to_have_count(1)
+        expect(p.locator('tbody tr[data-estado="borrador"]')).to_be_visible()
+        expect(p.get_by_role('link', name=f'Editar borrador: {PRIVADO}')).to_be_visible()
+        expect(p.get_by_role('link', name=PRIVADO, exact=True)).to_have_attribute('href', '#/tutoriales/2')
+        expect(p.get_by_role('button', name=f'Enviar a revisión: {PRIVADO}')).to_be_visible()
+        filtros_estado.get_by_role('button', name='Publicado 1').press('Enter')
+        expect(p.get_by_role('columnheader', name='Acciones', include_hidden=True)).to_have_count(0)
+        filtros_estado.get_by_role('button', name='Todos 3').press('Enter')
+        expect(p.locator('tbody tr')).to_have_count(3)
+        p.emulate_media(reduced_motion='reduce')
+        assert p.locator('.listado-gestion .tabla-contenedor').evaluate("e => getComputedStyle(e).animationName === 'none'")
+        expect(p.get_by_role('link', name='Revisar tutorial: Compartir materiales')).to_have_count(0)
+        p.emulate_media(reduced_motion='no-preference')
         avatar.click()
-        p.locator('#busqueda-global').click()
+        p.locator('#buscar-tutorial').click()
         expect(panel).to_be_hidden()
         p.wait_for_function("async () => !(await caches.has('tutorhub-v2'))")
         assert p.evaluate("caches.has('otra-aplicacion')")
-        ir(p,base,'tutoriales/2/editar')
+        ir(p,base,'tutoriales/2')
+        expect(p.locator('.cabecera-lector-tematica').get_by_role('heading', name=PRIVADO)).to_be_visible()
+        editar = p.get_by_role('link', name='Editar borrador y pasos', exact=True)
+        expect(editar).to_have_count(1)
+        expect(p.locator('.encabezado-pasos-detalle').get_by_role('link', name='Editar borrador y pasos')).to_be_visible()
+        expect(p.locator('.visor-tematico').get_by_text('Referencias del paso', exact=True)).to_be_visible()
+        expect(p.get_by_role('heading', name='Historial de revisiones')).to_be_visible()
+        accesibilidad(p)
+        editar.press('Enter')
+        expect(p).to_have_url(f'{base}/#/tutoriales/2/editar')
         expect(p.locator('#subtitulo-datos-borrador')).to_be_visible()
         accesibilidad(p)
+        descripcion = p.locator('#editor-descripcion')
+        ctx.set_offline(True)
+        descripcion.fill('Cambio conservado después de recargar')
+        p.get_by_role('button', name='Guardar datos del borrador').click()
+        expect(p.get_by_text('Pendiente: cambios guardados en este dispositivo.', exact=False)).to_be_visible()
+        p.reload()
+        expect(descripcion).to_have_value('Cambio conservado después de recargar')
+        assert not API.datos_borrador
+        API.red = False
+        ctx.set_offline(False)
+        p.reload()
+        expect(descripcion).to_have_value('Cambio conservado después de recargar')
+        assert not API.datos_borrador
+        API.red = True
+        ctx.set_offline(True)
+        ctx.set_offline(False)
+        expect(p.get_by_text('Cambios sincronizados con Supabase.')).to_be_visible()
+        assert API.datos_borrador['descripcion'] == 'Cambio conservado después de recargar'
+        assert [n for n, _ in API.rpc_recibidas] == ['sincronizar_borrador_offline']
+        API.rpc_recibidas.clear()
+        print('OK recarga offline con y sin indicador de conexión y sincronización sin recarga.', flush=True)
+        secciones = p.get_by_role('group', name='Secciones del borrador')
+        expect(p.locator('#subtitulo-pasos-editor')).to_be_hidden()
+        secciones.get_by_role('button', name='Pasos', exact=True).press('Enter')
+        expect(p.locator('#subtitulo-pasos-editor')).to_be_focused()
+        expect(descripcion).to_be_hidden()
+        p.get_by_role('button', name='Agregar paso', exact=True).click()
         p.locator('#paso-instruccion').fill('Guarde los cambios')
+        secciones.get_by_role('button', name='Datos', exact=True).click()
+        secciones.get_by_role('button', name='Pasos', exact=True).click()
+        expect(p.locator('#paso-instruccion')).to_have_value('Guarde los cambios')
+        expect(p.locator('#paso-pos-x')).to_be_hidden()
+        p.get_by_role('button',name='Agregar paso al borrador').click()
+        expect(p.locator('#paso-captura')).to_be_focused()
         p.locator('#paso-captura').fill('/icono-192.png')
-        p.locator('#paso-pos-x').fill('0.5')
-        p.locator('#paso-pos-y').fill('0.5')
         p.get_by_role('button',name='Agregar paso al borrador').click()
         expect(p.get_by_text('Se guardó el paso 2.')).to_be_visible()
+        secciones.get_by_role('button', name='Revisión', exact=True).click()
         p.get_by_role('button',name='Enviar tutorial a revisión').click()
         expect(p.get_by_text('fue enviado a revisión correctamente',exact=False)).to_be_visible()
         assert [(n,v['p_tutorial_id']) for n,v in API.rpc_recibidas]==[
@@ -304,16 +402,56 @@ with tempfile.TemporaryDirectory() as dist, servidor(API) as api:
         API.pausar_listado=False
         liberar.set()
         expect(otra.get_by_text(PRIVADO,exact=True)).to_have_count(0)
+        p.evaluate("localStorage.setItem('tutorhub.filtro.estado', 'borrador')")
+        p.reload()
         ingreso(p,base,'dos@example.invalid')
         avatar.click()
         expect(panel.get_by_text('Revisor', exact=True)).to_be_visible()
         expect(panel.get_by_role('link')).to_have_count(0)
         expect(p.get_by_role('navigation', name='Principal').get_by_role('link', name='Bandeja de revisión')).to_be_visible()
+        expect(p.locator('.accion-nuevo')).to_have_count(0)
+        expect(p.locator('.listado-gestion .tabla-contenedor')).to_be_visible()
+        filtros_revisor = p.get_by_role('group', name='Filtrar tutoriales por estado')
+        expect(filtros_revisor.get_by_role('button', name='Todos 2')).to_have_attribute('aria-pressed', 'true')
+        expect(filtros_revisor.get_by_role('button', name='Borrador', exact=False)).to_have_count(0)
+        expect(p.get_by_text(PRIVADO, exact=True)).to_have_count(0)
+        expect(p.get_by_role('link', name='Editar borrador:', exact=False)).to_have_count(0)
+        fila_revision = p.get_by_role('row').filter(has_text='Compartir materiales')
+        expect(fila_revision.locator('a[href="#/revisiones/3"]')).to_have_count(1)
+        filtros_revisor.get_by_role('button',name='Publicado 1').press('Enter')
+        expect(p.get_by_role('columnheader', name='Acciones', include_hidden=True)).to_have_count(0)
+        filtros_revisor.get_by_role('button',name='En revisión 1').press('Enter')
+        expect(p.locator('.listado-gestion tbody tr')).to_have_count(1)
+        expect(p.get_by_role('link',name='Revisar tutorial: Compartir materiales')).to_be_visible()
+        filtros_revisor.get_by_role('button',name='Todos 2').press('Enter')
+        accesibilidad(p)
         p.keyboard.press('Escape')
+        fila_revision.get_by_role('link', name='Compartir materiales', exact=True).click()
+        expect(p.locator('.cabecera-lector-tematica').get_by_role('heading', name='Compartir materiales')).to_be_visible()
+        expect(p.locator('.cabecera-lector-tematica').get_by_text('En revisión', exact=True)).to_be_visible()
+        expect(p.locator('.visor-tematico').get_by_text('Referencias del paso', exact=True)).to_be_visible()
+        expect(p.get_by_role('heading', name='Historial de revisiones')).to_be_visible()
+        expect(p.get_by_role('link', name='Editar borrador y pasos')).to_have_count(0)
+        expect(p.get_by_role('button', name='Ir a los pasos')).to_have_count(0)
+        revisar_detalle = p.locator('.encabezado-pasos-detalle').get_by_role('link', name='Ir a revisión del tutorial')
+        accesibilidad(p)
+        revisar_detalle.press('Enter')
+        expect(p).to_have_url(f'{base}/#/revisiones/3')
+        ir(p,base,'tutoriales/1')
+        expect(p.locator('.cabecera-lector-tematica').get_by_role('heading', name=PUBLICO)).to_be_visible()
+        expect(p.get_by_role('link', name='Ir a revisión del tutorial')).to_have_count(0)
+        ir(p,base,'tutoriales/2/editar')
+        ctx.set_offline(True)
+        p.reload()
+        expect(p.get_by_text('Abra este borrador con conexión una vez', exact=False)).to_be_visible()
+        expect(p.locator('#editor-descripcion')).to_have_count(0)
+        ctx.set_offline(False)
+        print('OK otra cuenta no puede recuperar el borrador local.', flush=True)
         ir(p,base,'revisiones')
         expect(p.get_by_text('Compartir materiales',exact=True)).to_be_visible()
         accesibilidad(p)
-        ir(p,base,'revisiones/3')
+        p.get_by_role('link', name='Revisar tutorial: Compartir materiales').press('Enter')
+        expect(p).to_have_url(f'{base}/#/revisiones/3')
         expect(p.locator('#dictamen-aprobado')).to_be_visible()
         p.get_by_role('button', name='Confirmar dictamen de revisión').click()
         expect(p.locator('#dictamen-aprobado')).to_be_focused()
@@ -354,6 +492,7 @@ with tempfile.TemporaryDirectory() as dist, servidor(API) as api:
         ir(p,base,'tutoriales/1')
         expect(p.get_by_text('Copia pública guardada el',exact=False)).to_be_visible()
         expect(p.get_by_text('Abra el aula',exact=False)).to_be_visible()
+        expect(p.get_by_role('link', name='Abrir página del paso', exact=False)).to_have_count(0)
         # El mismo URL con Authorization o una consulta fuera de la lista nunca recibe copia.
         url=next(x['url'] for x in entradas if '&order=' in x['url'])
         for cabeceras,sufijo in [({'Authorization':'Bearer sesion-local-caducada'},''),

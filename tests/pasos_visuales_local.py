@@ -51,7 +51,7 @@ class EstadoSimulado:
         'descripcion': 'Guía visual para configurar identidad y confirmar cambios.',
         'formato': 'paso-a-paso',
         'estado': 'borrador',
-        'fecha_creacion': FECHA,
+        'fecha_creacion': '2026-12-01T12:00:00Z',
         'fecha_actualizacion': FECHA,
         'autor_id': 1,
         'categoria_id': 1,
@@ -64,7 +64,7 @@ class EstadoSimulado:
         'formato': 'paso-a-paso',
         'estado': 'publicado',
         'fecha_creacion': FECHA,
-        'fecha_actualizacion': FECHA,
+        'fecha_actualizacion': None,
         'autor_id': 1,
         'categoria_id': 1,
         'categorias': {'nombre': 'Herramientas'},
@@ -244,6 +244,11 @@ class API(BaseHTTPRequestHandler):
                 self.enviar_json({'message': 'El paso ya no está disponible.'}, 404)
                 return
 
+            if funcion == 'eliminar_paso_tutorial':
+                EstadoSimulado.pasos[:] = [p for p in EstadoSimulado.pasos if p['id'] != params['p_paso_id']]
+                self.enviar_json(None)
+                return
+
             if funcion == 'enviar_tutorial_revision':
                 EstadoSimulado.tutorial['estado'] = 'en_revision'
                 self.enviar_json(EstadoSimulado.tutorial)
@@ -251,16 +256,35 @@ class API(BaseHTTPRequestHandler):
 
             if funcion == 'registrar_revision_tutorial':
                 EstadoSimulado.tutorial['estado'] = 'publicado' if params['p_resultado'] == 'Aprobado' else 'borrador'
+                EstadoSimulado.tutorial['fecha_actualizacion'] = '2026-12-02T14:35:00Z'
                 rev = {
                     'id': len(EstadoSimulado.revisiones) + 1,
                     'tutorial_id': params['p_tutorial_id'],
                     'revisor_id': 2,
                     'resultado': params['p_resultado'],
                     'observaciones': params.get('p_observaciones'),
-                    'fecha_revision': FECHA,
+                    'fecha_revision': EstadoSimulado.tutorial['fecha_actualizacion'],
                 }
                 EstadoSimulado.revisiones.insert(0, rev)
                 self.enviar_json({'tutorial': EstadoSimulado.tutorial, 'revision': rev})
+                return
+
+            if funcion == 'registrar_baja_tutorial':
+                if not self.headers.get('Authorization', '').endswith('sesion-local-dos'):
+                    self.enviar_json({'message': 'permission denied'}, 403)
+                    return
+                tutorial = EstadoSimulado.tutorial_roto
+                assert params == {
+                    'p_tutorial_id': tutorial['id'],
+                    'p_fecha_esperada': tutorial['fecha_actualizacion'],
+                    'p_observaciones': 'Actualiza las capturas del tutorial.',
+                }
+                tutorial.update(estado='borrador', fecha_actualizacion='2026-12-02T14:38:00Z')
+                rev = dict(id=len(EstadoSimulado.revisiones) + 1, tutorial_id=tutorial['id'],
+                           revisor_id=2, resultado='Retirado', observaciones=params['p_observaciones'],
+                           fecha_revision=tutorial['fecha_actualizacion'])
+                EstadoSimulado.revisiones.insert(0, rev)
+                self.enviar_json({'tutorial': tutorial, 'revision': rev})
                 return
 
         self.enviar_json({'message': 'Operación no soportada'}, 404)
@@ -293,17 +317,27 @@ class API(BaseHTTPRequestHandler):
             else:
                 self.enviar_json(sorted(EstadoSimulado.pasos, key=lambda p: p['orden']))
         elif tabla == 'revisiones':
-            self.enviar_json(EstadoSimulado.revisiones)
+            self.enviar_json([
+                rev for rev in EstadoSimulado.revisiones
+                if q.get('tutorial_id') == [f"eq.{rev['tutorial_id']}"]
+            ])
         elif tabla == 'paquetes_practica':
             if espera := EstadoSimulado.espera_paquete:
                 espera.wait(timeout=12)
             self.enviar_json([])
         elif tabla == 'tutoriales':
-            filas = [dict(EstadoSimulado.tutorial_roto)]
+            filas = []
+            if uno or dos or EstadoSimulado.tutorial_roto['estado'] == 'publicado':
+                filas.append(dict(EstadoSimulado.tutorial_roto))
             if uno or dos or EstadoSimulado.tutorial['estado'] == 'publicado':
                 filas.insert(0, dict(EstadoSimulado.tutorial))
             if 'estado' in q:
-                filas = [f for f in filas if 'eq.' + f['estado'] == q['estado'][0]]
+                filtro = q['estado'][0]
+                if filtro.startswith('in.('):
+                    estados = filtro[4:-1].split(',')
+                    filas = [f for f in filas if f['estado'] in estados]
+                else:
+                    filas = [f for f in filas if 'eq.' + f['estado'] == filtro]
             if 'id' in q:
                 filas = [f for f in filas if 'eq.' + str(f['id']) == q['id'][0]]
             if 'pasos_tutorial(' in q.get('select', [''])[0]:
@@ -313,6 +347,8 @@ class API(BaseHTTPRequestHandler):
                         if f['id'] == 4
                         else sorted(EstadoSimulado.pasos, key=lambda p: p['orden'])
                     )
+            if q.get('order') == ['fecha_creacion.desc']:
+                filas.sort(key=lambda f: f['fecha_creacion'], reverse=True)
             self.enviar_json(filas)
         else:
             self.enviar_json({'message': 'No encontrado'}, 404)
@@ -402,7 +438,10 @@ def main():
             # 1. Creador edita el borrador, sube captura 1 y la marca en una esquina
             iniciar_sesion(p, base, 'uno@example.invalid')
             p.goto(f'{base}/#/tutoriales/2/editar')
+            secciones = p.get_by_role('group', name='Secciones del borrador')
+            secciones.get_by_role('button', name='Pasos', exact=True).click()
             expect(p.locator('#subtitulo-pasos-editor')).to_be_visible()
+            p.get_by_role('button', name='Agregar paso', exact=True).click()
 
             p.locator('#paso-instruccion').fill('Pulsa el botón morado en la esquina superior izquierda.')
             p.locator('#paso-archivo-captura').set_input_files(str(img_esquina))
@@ -418,6 +457,7 @@ def main():
             # 2. Captura 2: provocar fallo de subida, comprobar persistencia y reintentar
             EstadoSimulado.fallar_subida = True
             texto_paso3 = 'Haz clic en el botón verde ubicado en el centro.'
+            p.get_by_role('button', name='Agregar paso', exact=True).click()
             p.locator('#paso-instruccion').fill(texto_paso3)
             p.locator('#paso-archivo-captura').set_input_files(str(img_centro))
             p.wait_for_function("() => { const img = document.querySelector('.marco-editable .imagen-captura'); return img && img.complete && img.naturalWidth === 800; }")
@@ -440,11 +480,45 @@ def main():
 
             # 3. Recargar y verificar las imágenes guardadas
             p.reload()
+            secciones.get_by_role('button', name='Pasos', exact=True).click()
             expect(p.locator('#subtitulo-pasos-editor')).to_contain_text('Pasos del borrador (3)')
             p.wait_for_function("() => [...document.querySelectorAll('.lista-pasos .imagen-captura')].length === 3 && [...document.querySelectorAll('.lista-pasos .imagen-captura')].every(i => i.complete && i.naturalWidth > 0)")
             p.get_by_role('button', name='Editar paso 2').click()
             p.wait_for_function("() => { const img = document.querySelector('.marco-editable .imagen-captura'); return img && img.complete && img.naturalWidth > 0; }")
 
+            instruccion_paso = p.locator('#paso-instruccion')
+            instruccion_paso.fill('Edición temporal del segundo paso.')
+            volver_pasos = p.get_by_role('button', name='Volver a los pasos', exact=True)
+            volver_pasos.click()
+            agregar_paso = p.get_by_role('button', name='Agregar paso', exact=True)
+            expect(agregar_paso).to_be_visible()
+            p.get_by_role('button', name='Editar paso 2', exact=True).click()
+            expect(instruccion_paso).to_have_value('Edición temporal del segundo paso.')
+            volver_pasos.click()
+            p.once('dialog', lambda dialogo: dialogo.dismiss())
+            agregar_paso.click()
+            expect(agregar_paso).to_be_visible()
+            p.once('dialog', lambda dialogo: dialogo.accept())
+            agregar_paso.click()
+            expect(p.get_by_role('heading', name='Nuevo paso', exact=True)).to_be_visible()
+            expect(instruccion_paso).to_have_value('')
+            instruccion_paso.fill('Paso temporal para comprobar la eliminación.')
+            p.get_by_text('Usar una URL de imagen', exact=True).click()
+            p.locator('#paso-captura').fill('/icono-512.png')
+            p.get_by_role('button', name='Agregar paso al borrador').click()
+            expect(p.get_by_text('Se guardó el paso 4.')).to_be_visible()
+            eliminar = p.get_by_role('button', name='Eliminar paso 4', exact=True)
+            p.once('dialog', lambda dialogo: dialogo.dismiss())
+            eliminar.click()
+            expect(eliminar).to_be_visible()
+            assert len(EstadoSimulado.pasos) == 4
+            p.once('dialog', lambda dialogo: dialogo.accept())
+            eliminar.click()
+            expect(p.get_by_text('El paso 4 fue eliminado del borrador.')).to_be_visible()
+            assert len(EstadoSimulado.pasos) == 3
+            assert EstadoSimulado.pasos[1]['instruccion'] != 'Edición temporal del segundo paso.'
+
+            secciones.get_by_role('button', name='Revisión', exact=True).click()
             p.get_by_role('button', name='Enviar tutorial a revisión').click()
             expect(p.get_by_text('fue enviado a revisión correctamente', exact=False)).to_be_visible()
 
@@ -456,12 +530,32 @@ def main():
             iniciar_sesion(p, base, 'dos@example.invalid')
             p.goto(f'{base}/#/revisiones/2')
             expect(p.get_by_text('Paso 1 de 3')).to_be_visible()
-            p.get_by_role('button', name='Siguiente').click()
+            siguiente_revision = p.get_by_role('button', name='Siguiente')
+            anterior_revision = p.get_by_role('button', name='Anterior')
+            siguiente_revision.click()
+            expect(p.get_by_text('Paso 2 de 3')).to_be_visible()
+            expect(siguiente_revision).to_be_focused()
+            anterior_revision.press('Enter')
+            expect(p.get_by_text('Paso 1 de 3')).to_be_visible()
+            expect(anterior_revision).to_be_focused()
+            siguiente_revision.press('Enter')
             expect(p.get_by_text('Paso 2 de 3')).to_be_visible()
             p.wait_for_function("() => document.querySelector('.visor-paso-tarjeta .imagen-captura')?.naturalWidth > 0")
+            visita = navegador.new_page()
+            visita.goto(f'{base}/#/inicio')
+            expect(visita.locator('.portada-destacado')).to_have_attribute('href', '#/tutoriales/4')
+            visita.get_by_role('link', name='Explorar biblioteca').click()
+            expect(visita.get_by_text('1 resultado', exact=True)).to_be_visible()
+
             p.locator('#dictamen-aprobado').check()
             p.get_by_role('button', name='Confirmar dictamen de revisión').click()
             expect(p.get_by_text('fue aprobado y ahora está Publicado', exact=False)).to_be_visible()
+
+            visita.get_by_role('link', name='Volver', exact=True).click()
+            expect(visita.locator('.portada-destacado')).to_have_attribute('href', '#/tutoriales/2')
+            expect(visita.locator('.portada-recientes .fichas')).to_contain_text('Guía de respaldo')
+            expect(visita.locator('.portada-recientes .fichas')).not_to_contain_text('Configurar Git')
+            visita.close()
 
             # 5. Estudiante (sin sesión) recorre el tutorial en desktop y móvil
             p.goto(f'{base}/#/acceso')
@@ -498,8 +592,8 @@ def main():
             EstadoSimulado.espera_paquete = espera_paquete
             try:
                 p.get_by_role('link', name='Abrir tutorial: Configurar Git', exact=False).click()
-                p.get_by_role('button', name='Ir a los pasos').click(timeout=4000)
-                expect(p.get_by_role('heading', name='Pasos del tutorial')).to_be_focused()
+                expect(p.get_by_role('heading', name='Pasos del tutorial')).to_be_visible(timeout=4000)
+                expect(p.get_by_text('Paso 1 de 3')).to_be_visible(timeout=4000)
                 assert not espera_paquete.is_set()
             finally:
                 espera_paquete.set()
@@ -519,7 +613,7 @@ def main():
             p.keyboard.press('Enter')
             expect(p.get_by_text('Paso 3 de 3')).to_be_visible()
             expect(siguiente).to_be_disabled()
-            expect(siguiente).to_be_focused()
+            expect(p.locator('.visor-tematico .paso-encabezado')).to_be_focused()
             p.wait_for_function("() => document.querySelector('.visor-paso-tarjeta .imagen-captura')?.naturalWidth > 0")
             medir_marca(p, 0.50, 0.49)
 
@@ -552,7 +646,7 @@ def main():
             p.set_viewport_size({'width': 390, 'height': 844})
             iniciar_sesion(p, base, 'uno@example.invalid')
             p.goto(f'{base}/#/tutoriales/2/editar')
-            expect(p.locator('#subtitulo-pasos-editor')).to_be_visible()
+            expect(p.locator('#subtitulo-datos-borrador')).to_be_visible()
             assert p.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
             p.wait_for_function('navigator.serviceWorker.controller !== null')
             titulo_servidor = EstadoSimulado.tutorial['titulo']
@@ -565,6 +659,7 @@ def main():
             expect(p.get_by_role('button', name='Guardar datos del borrador')).to_be_focused()
             p.keyboard.press('Enter')
             expect(p.get_by_text('Datos generales guardados en este dispositivo.')).to_be_visible()
+            secciones.get_by_role('button', name='Pasos', exact=True).click()
             p.get_by_role('button', name='Editar paso 1', exact=True).click()
             p.locator('#paso-instruccion').fill('Instrucción editada sin conexión.')
             p.locator('#subtitulo-form-paso').locator('..').get_by_role('button', name='Guardar cambios').click()
@@ -586,6 +681,7 @@ def main():
             # 8. Un cambio remoto impide aplicar una edición hecha sobre una versión anterior.
             ctx.set_offline(True)
             p.wait_for_function('!navigator.onLine')
+            secciones.get_by_role('button', name='Datos', exact=True).click()
             p.locator('#editor-titulo').fill('Edición local en conflicto')
             p.get_by_role('button', name='Guardar datos del borrador').click()
             expect(p.get_by_text('Pendiente:', exact=True)).to_be_visible()
@@ -599,9 +695,11 @@ def main():
             p.reload()
             expect(p.get_by_text('Conflicto:', exact=True)).to_be_visible()
             expect(p.locator('#editor-titulo')).to_have_value('Edición local en conflicto')
+            secciones.get_by_role('button', name='Revisión', exact=True).click()
             expect(p.get_by_role('button', name='Enviar tutorial a revisión')).to_be_disabled()
             p.once('dialog', lambda dialogo: dialogo.accept())
             p.get_by_role('button', name='Cargar versión del servidor').click()
+            secciones.get_by_role('button', name='Datos', exact=True).click()
             expect(p.locator('#editor-titulo')).to_have_value('Edición del servidor')
             expect(p.get_by_text('Conflicto:', exact=True)).to_have_count(0)
             p.goto(f'{base}/#/acceso')
@@ -615,6 +713,43 @@ def main():
             p.reload()
             expect(p.get_by_text('Abra este borrador con conexión', exact=False)).to_be_visible()
             expect(p.locator('#editor-titulo')).to_have_count(0)
+
+            # 9. El Revisor retira un tutorial y el Creador recibe el motivo en el editor.
+            ctx.set_offline(False)
+            p.goto(f'{base}/#/tutoriales/4')
+            baja = p.get_by_role('button', name='Dar de baja', exact=True)
+            baja.click()
+            modal = p.get_by_role('dialog', name='Dar de baja el tutorial')
+            motivo = modal.get_by_role('textbox', name='Motivo de la baja (obligatorio)')
+            expect(motivo).to_be_focused()
+            motivo.fill('   ')
+            modal.get_by_role('button', name='Confirmar baja').click()
+            expect(modal.get_by_role('alert')).to_contain_text('Escribe un motivo')
+            p.keyboard.press('Escape')
+            expect(modal).not_to_be_visible()
+            expect(baja).to_be_focused()
+            baja.click()
+            motivo.fill('Actualiza las capturas del tutorial.')
+            modal.get_by_role('button', name='Confirmar baja').click()
+            expect(p.get_by_text('Tutorial retirado del catálogo.', exact=False)).to_be_focused()
+            expect(baja).to_have_count(0)
+            historial = p.get_by_role('region', name='Historial de revisiones')
+            expect(historial).to_contain_text('Retirado')
+            expect(historial).to_contain_text('Actualiza las capturas del tutorial.')
+
+            visita_publica = navegador.new_page()
+            visita_publica.goto(f'{base}/#/tutoriales/4')
+            expect(visita_publica.get_by_text('El tutorial solicitado no existe', exact=False)).to_be_visible()
+            visita_publica.close()
+
+            p.goto(f'{base}/#/acceso')
+            p.get_by_role('button', name='Mi cuenta').click()
+            p.get_by_role('button', name='Cerrar sesión').click()
+            expect(p.get_by_role('link', name='Iniciar sesión', exact=True)).to_be_visible()
+            iniciar_sesion(p, base, 'uno@example.invalid')
+            p.goto(f'{base}/#/tutoriales/4/editar')
+            expect(p.get_by_text('Motivo de la baja:', exact=True)).to_be_visible()
+            expect(p.get_by_text('Actualiza las capturas del tutorial.', exact=False)).to_be_visible()
 
             assert not errores, errores
             navegador.close()

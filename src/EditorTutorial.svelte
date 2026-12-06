@@ -1,5 +1,14 @@
 <script lang="ts">
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import ArrowDown from '@lucide/svelte/icons/arrow-down';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ArrowUp from '@lucide/svelte/icons/arrow-up';
+  import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import ListOrdered from '@lucide/svelte/icons/list-ordered';
+  import PencilLine from '@lucide/svelte/icons/pencil-line';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import { actualizarBorradorOffline, leerBorradorOffline, type BorradorOffline } from './borradorOffline';
   import { subirCapturaPaso } from './capturas';
   import { traducirErrorUsuario } from './errores';
@@ -78,7 +87,7 @@
   // Estado del formulario de creación / edición de paso
   let pasoEditandoId = $state<number | null>(null);
   let instruccion = $state('');
-  let capturaUrl = $state('/icono-512.png');
+  let capturaUrl = $state('');
   let archivoCaptura = $state<File | null>(null);
   let vistaPreviaLocal = $state<string | null>(null);
   let posicionX = $state<number | undefined>(0.5);
@@ -99,6 +108,41 @@
   let inputPosX = $state<HTMLInputElement | null>(null);
   let inputPosY = $state<HTMLInputElement | null>(null);
   let inputPaginaUrl = $state<HTMLInputElement | null>(null);
+  let detallesUrl = $state<HTMLDetailsElement>();
+  let detallesTecnicos = $state<HTMLDetailsElement>();
+  const seccionesEditor = [
+    { clave: 'datos', id: 'editor-panel-datos', encabezado: 'subtitulo-datos-borrador', nombre: 'Datos', Icono: FileText },
+    { clave: 'pasos', id: 'editor-panel-pasos', encabezado: 'subtitulo-pasos-editor', nombre: 'Pasos', Icono: ListOrdered },
+    { clave: 'revision', id: 'editor-panel-revision', encabezado: 'subtitulo-enviar-revision', nombre: 'Revisión', Icono: ClipboardCheck },
+  ] as const;
+  type SeccionEditor = typeof seccionesEditor[number]['clave'];
+  let seccionActiva = $state<SeccionEditor>('datos');
+  let formularioPasoAbierto = $state(false);
+
+  async function irASeccion(seccion: typeof seccionesEditor[number]): Promise<void> {
+    if (seccionActiva === seccion.clave) return;
+    seccionActiva = seccion.clave;
+    await tick();
+    const destino = seccion.clave === 'pasos' && formularioPasoAbierto
+      ? 'subtitulo-form-paso'
+      : seccion.encabezado;
+    document.getElementById(destino)?.focus();
+  }
+
+  async function abrirFormularioPaso(): Promise<void> {
+    seccionActiva = 'pasos';
+    formularioPasoAbierto = true;
+    await tick();
+    textareaInstruccion?.focus();
+  }
+
+  async function mostrarListaPasos(): Promise<void> {
+    formularioPasoAbierto = false;
+    if (seccionActiva === 'pasos') {
+      await tick();
+      document.getElementById('subtitulo-pasos-editor')?.focus();
+    }
+  }
 
   function limpiarVistaPrevia(): void {
     if (vistaPreviaLocal) {
@@ -146,7 +190,7 @@
       tutorial &&
         cuentaEditor === sesion.actual?.user.id &&
         ((sesion.perfil?.rol === 'Creador' && sesion.perfil.id === tutorial.autor_id) ||
-          (desdeCopia && sesion.perfil === null))
+          (desdeCopia && sesion.perfil === null && sesion.perfilSinConexion))
     )
   );
 
@@ -213,6 +257,7 @@
     const id = tutorial?.id;
     const ciclo = cargaEditor;
     if (!cuenta || id === undefined || cuenta !== sesion.actual?.user.id ||
+        sesion.perfil?.rol !== 'Creador' || sesion.perfil.id !== tutorial?.autor_id ||
         !puedeEditar || !pendiente || sincronizando || guardandoDatos || procesandoPaso ||
         conflicto || !navigator.onLine) return;
 
@@ -338,7 +383,7 @@
       if (!cuenta || (perfil && perfil.rol !== 'Creador')) return;
       const copia = await leerBorradorOffline(cuenta, idTutorial).catch(() => undefined);
       if (ciclo !== cargaEditor || cuenta !== sesion.actual?.user.id) return;
-      if (!navigator.onLine) {
+      if (!navigator.onLine || sesion.perfilSinConexion) {
         if (copia && (!perfil || perfil.id === copia.tutorial.autor_id)) {
           desdeCopia = true;
           mostrarCopia(copia);
@@ -405,17 +450,20 @@
   $effect(() => {
     const cuenta = sesion.actual?.user.id ?? null;
     const perfil = sesion.perfil;
+    const perfilSinConexion = sesion.perfilSinConexion;
     if (sesion.cargando) return;
     untrack(() => {
       if (cuenta !== cuentaEditor || !tutorial ||
-          (perfil && (perfil.rol !== 'Creador' || perfil.id !== tutorial.autor_id))) {
+          (perfil && (perfil.rol !== 'Creador' || perfil.id !== tutorial.autor_id)) ||
+          (!perfil && !perfilSinConexion)) {
         void cargarEditor();
       }
     });
   });
 
   $effect(() => {
-    if (pendiente && !sinConexion && !cargando && !sesion.cargando && !guardandoDatos && !procesandoPaso) {
+    if (sesion.perfil?.rol === 'Creador' && pendiente && !sinConexion && !cargando &&
+        !sesion.cargando && !guardandoDatos && !procesandoPaso) {
       untrack(() => void sincronizarPendientes());
     }
   });
@@ -496,18 +544,49 @@
     if (err.instruccion) {
       textareaInstruccion?.focus();
     } else if (err.captura_url) {
-      (inputArchivoCaptura ?? inputCapturaUrl)?.focus();
+      if (detallesUrl) detallesUrl.open = true;
+      inputCapturaUrl?.focus();
     } else if (err.posicion_x) {
+      if (detallesTecnicos) detallesTecnicos.open = true;
       inputPosX?.focus();
     } else if (err.posicion_y) {
+      if (detallesTecnicos) detallesTecnicos.open = true;
       inputPosY?.focus();
     } else if (err.pagina_url) {
+      if (detallesTecnicos) detallesTecnicos.open = true;
       inputPaginaUrl?.focus();
     }
   }
 
+  function confirmarCambioDePaso(): boolean {
+    const paso = pasos.find(item => item.id === pasoEditandoId);
+    const hayCambios = archivoCaptura !== null ||
+      instruccion !== (paso?.instruccion ?? '') ||
+      capturaUrl !== (paso?.captura_url ?? '') ||
+      posicionX !== Number(paso?.posicion_x ?? 0.5) ||
+      posicionY !== Number(paso?.posicion_y ?? 0.5) ||
+      elementoHtml !== (paso?.elemento_html ?? '') ||
+      textoElemento !== (paso?.texto_elemento ?? '') ||
+      paginaUrl !== (paso?.pagina_url ?? '');
+    return !hayCambios || window.confirm('Hay cambios sin guardar en el paso abierto. ¿Quieres descartarlos y continuar?');
+  }
+
+  function agregarPaso(): void {
+    if (pasoEditandoId !== null) {
+      if (!confirmarCambioDePaso()) return;
+      limpiarFormularioPaso();
+      errorPaso = '';
+    }
+    void abrirFormularioPaso();
+  }
+
   function iniciarEdicionPaso(paso: PasoTutorial): void {
-    quitarArchivoSeleccionado();
+    if (pasoEditandoId === paso.id) {
+      void abrirFormularioPaso();
+      return;
+    }
+    if (!confirmarCambioDePaso()) return;
+    limpiarFormularioPaso();
     pasoEditandoId = paso.id;
     instruccion = paso.instruccion;
     capturaUrl = paso.captura_url;
@@ -516,18 +595,16 @@
     elementoHtml = paso.elemento_html ?? '';
     textoElemento = paso.texto_elemento ?? '';
     paginaUrl = paso.pagina_url ?? '';
-    intentoGuardarPaso = false;
-    erroresPaso = {};
     mensajePaso = '';
     errorPaso = '';
-    setTimeout(() => textareaInstruccion?.focus(), 0);
+    void abrirFormularioPaso();
   }
 
   function limpiarFormularioPaso(): void {
     quitarArchivoSeleccionado();
     pasoEditandoId = null;
     instruccion = '';
-    capturaUrl = '/icono-512.png';
+    capturaUrl = '';
     posicionX = 0.5;
     posicionY = 0.5;
     elementoHtml = '';
@@ -535,6 +612,8 @@
     paginaUrl = '';
     intentoGuardarPaso = false;
     erroresPaso = {};
+    if (detallesUrl) detallesUrl.open = false;
+    if (detallesTecnicos) detallesTecnicos.open = false;
   }
 
   async function guardarPaso(event: SubmitEvent): Promise<void> {
@@ -598,6 +677,7 @@
         if (guardado) {
           mensajePaso = 'Paso guardado en este dispositivo.';
           limpiarFormularioPaso();
+          await mostrarListaPasos();
         }
         return;
       }
@@ -619,6 +699,7 @@
       await guardarBase(true);
       mensajePaso = `Se guardó el paso ${guardado.orden}.`;
       limpiarFormularioPaso();
+      await mostrarListaPasos();
     } catch (err) {
       errorPaso = traducirErrorUsuario(
         err,
@@ -631,6 +712,7 @@
 
   async function borrarPaso(paso: PasoTutorial): Promise<void> {
     if (!tutorial || !puedeEditar || procesandoPaso || modoLocal) return;
+    if (!window.confirm(`¿Eliminar el paso ${paso.orden}? Esta acción no se puede deshacer.`)) return;
 
     procesandoPaso = true;
     mensajePaso = '';
@@ -644,6 +726,7 @@
         limpiarFormularioPaso();
       }
       mensajePaso = `El paso ${paso.orden} fue eliminado del borrador.`;
+      await mostrarListaPasos();
     } catch (err) {
       errorPaso = traducirErrorUsuario(
         err,
@@ -691,7 +774,6 @@
     if (pasos.length === 0) {
       errorEnvio =
         'Agregue al menos un paso en este editor antes de enviar el tutorial a revisión.';
-      textareaInstruccion?.focus();
       return;
     }
 
@@ -711,25 +793,9 @@
       enviandoRevision = false;
     }
   }
-  const seccionesEditor = [
-    { id: 'subtitulo-datos-borrador', nombre: 'Datos generales' },
-    { id: 'subtitulo-pasos-editor', nombre: 'Pasos guardados' },
-    { id: 'subtitulo-form-paso', nombre: 'Formulario de paso' },
-    { id: 'subtitulo-enviar-revision', nombre: 'Enviar a revisión' },
-  ];
 </script>
 
 <section class="editor-tutorial" aria-labelledby="titulo-principal">
-  {#if tutorial}
-    <div class="barra-acciones-vista">
-      <div class="acciones-celda">
-        <a class="enlace-boton boton-secundario" href={`#/tutoriales/${tutorial.id}`}>
-          Ver detalle del tutorial
-        </a>
-      </div>
-    </div>
-  {/if}
-
   {#if sesion.cargando || cargando}
     <p role="status" class="bloque-estado">
       Comprobando permisos y cargando el borrador del tutorial...
@@ -806,27 +872,34 @@
     {#if avisoSincronizacion}
       <p role="status">{avisoSincronizacion}</p>
     {/if}
-    {#if revisiones.length > 0 && revisiones[0].resultado === 'Devuelto'}
+    {@const ultimaRevision = revisiones[0]}
+    {#if ultimaRevision?.resultado === 'Devuelto' || ultimaRevision?.resultado === 'Retirado'}
       <div class="mensaje-aviso" role="status">
         <p>
-          <strong>Últimas observaciones de revisión (Devuelto):</strong>
-          {revisiones[0].observaciones ?? 'Revise los pasos antes de volver a enviar.'}
+          <strong>{ultimaRevision.resultado === 'Retirado' ? 'Motivo de la baja:' : 'Últimas observaciones de revisión (Devuelto):'}</strong>
+          {ultimaRevision.observaciones ?? 'Revise los pasos antes de volver a enviar.'}
         </p>
       </div>
     {/if}
 
     <div class="taller-editor">
-      <nav aria-label="Secciones del borrador" class="indice-editor">
-        <strong>{tutorial.titulo}</strong>
-        <p>{mostrarFormato(tutorial.formato)} · {nombreEstado(tutorial.estado)}</p>
-        {#each seccionesEditor as seccion}
-          <button type="button" onclick={() => document.getElementById(seccion.id)?.focus()}>
-            {seccion.nombre}
+      <header class="cabecera-editor">
+        <div>
+          <p class="estado-editor">{nombreEstado(tutorial.estado)} · {mostrarFormato(tutorial.formato)}</p>
+          <h2>{tutorial.titulo}</h2>
+        </div>
+        <a href={`#/tutoriales/${tutorial.id}`}>Ver detalle del tutorial</a>
+      </header>
+      <div role="group" aria-label="Secciones del borrador" class="indice-editor">
+        {#each seccionesEditor as seccion (seccion.clave)}
+          <button type="button" aria-controls={seccion.id} aria-pressed={seccionActiva === seccion.clave}
+            onclick={() => void irASeccion(seccion)}>
+            <seccion.Icono size={18} aria-hidden="true" /> {seccion.nombre}
           </button>
         {/each}
-      </nav>
+      </div>
       <div class="paneles-editor">
-        <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-datos-borrador">
+        <section id="editor-panel-datos" class="panel-editor" hidden={seccionActiva !== 'datos'} aria-labelledby="subtitulo-datos-borrador">
           <h2 id="subtitulo-datos-borrador" tabindex="-1">
             Datos generales
           </h2>
@@ -837,7 +910,7 @@
             aria-labelledby="subtitulo-datos-borrador"
           >
             <div class="grupo-campo">
-              <label for="editor-titulo">Título del tutorial (obligatorio)</label>
+              <label for="editor-titulo">Título del tutorial</label>
               <input
                 bind:this={inputTituloBorrador}
                 id="editor-titulo"
@@ -857,7 +930,7 @@
 
             <div class="fila-dos-columnas">
               <div class="grupo-campo">
-                <label for="editor-categoria">Categoría (obligatorio)</label>
+                <label for="editor-categoria">Categoría</label>
                 <select
                   bind:this={selectCategoriaBorrador}
                   id="editor-categoria"
@@ -880,7 +953,7 @@
               </div>
 
               <div class="grupo-campo">
-                <label for="editor-formato">Formato (obligatorio)</label>
+                <label for="editor-formato">Formato</label>
                 <select id="editor-formato" name="formato" bind:value={formato} required>
                   <option value="paso-a-paso">Paso a paso</option>
                   <option value="video">Video</option>
@@ -890,7 +963,7 @@
             </div>
 
             <div class="grupo-campo">
-              <label for="editor-descripcion">Descripción o resumen (opcional)</label>
+              <label for="editor-descripcion">Descripción (opcional)</label>
               <textarea
                 id="editor-descripcion"
                 name="descripcion"
@@ -913,8 +986,14 @@
           </form>
         </section>
 
-        <section class="bloque-seccion" aria-labelledby="subtitulo-pasos-editor">
-          <h2 id="subtitulo-pasos-editor" tabindex="-1">Pasos del borrador ({pasos.length})</h2>
+        <div id="editor-panel-pasos" hidden={seccionActiva !== 'pasos'}>
+        <section class="panel-editor" hidden={formularioPasoAbierto} aria-labelledby="subtitulo-pasos-editor">
+          <div class="cabecera-panel-editor">
+            <h2 id="subtitulo-pasos-editor" tabindex="-1">Pasos del borrador ({pasos.length})</h2>
+            <button type="button" class="accion-editor" disabled={procesandoPaso} onclick={agregarPaso}>
+              <Plus size={18} aria-hidden="true" /> Agregar paso
+            </button>
+          </div>
 
           {#if mensajePaso}
             <p role="status" class="mensaje-exito">{mensajePaso}</p>
@@ -926,7 +1005,7 @@
 
           {#if pasos.length === 0}
             <p class="bloque-estado">
-              Este borrador todavía no tiene pasos. Use el formulario de abajo para registrar al menos un paso antes de enviarlo a revisión.
+              Agrega el primer paso con una instrucción y una captura.
             </p>
           {:else}
             <ol class="lista-pasos" role="list">
@@ -935,59 +1014,62 @@
                   <p class="paso-encabezado">
                     <strong>Paso {idx + 1}:</strong> {paso.instruccion}
                   </p>
-                  <MarcaCaptura
-                    capturaUrl={paso.captura_url}
-                    posicionX={Number(paso.posicion_x)}
-                    posicionY={Number(paso.posicion_y)}
-                    alt={`Captura guardada del paso ${idx + 1}: ${paso.instruccion}`}
-                    editable={false}
-                  />
-                  <p class="texto-secundario url-ajustable">
-                    Posición ({Number(paso.posicion_x).toFixed(2)}, {Number(paso.posicion_y).toFixed(2)})
-                    {#if paso.elemento_html} · Elemento: <code>{paso.elemento_html}</code>{/if}
-                    {#if paso.texto_elemento} («{paso.texto_elemento}»){/if}
-                  </p>
+                  {#if paso.captura_url}
+                    <details class="opciones-paso">
+                      <summary>Ver captura del paso {idx + 1}</summary>
+                      {#if seccionActiva === 'pasos' && !formularioPasoAbierto}
+                        <MarcaCaptura
+                          capturaUrl={paso.captura_url}
+                          posicionX={Number(paso.posicion_x)}
+                          posicionY={Number(paso.posicion_y)}
+                          alt={`Captura guardada del paso ${idx + 1}: ${paso.instruccion}`}
+                          editable={false}
+                        />
+                      {/if}
+                    </details>
+                  {/if}
 
-                  <div class="acciones-celda">
-                    <button
-                      type="button"
-                      class="boton-secundario"
-                      disabled={procesandoPaso || modoLocal || idx === 0}
-                      aria-label={`Subir paso ${idx + 1}`}
-                      onclick={() => void moverPaso(idx, -1)}
-                    >
-                      Subir paso {idx + 1}
-                    </button>
-
-                    <button
-                      type="button"
-                      class="boton-secundario"
-                      disabled={procesandoPaso || modoLocal || idx === pasos.length - 1}
-                      aria-label={`Bajar paso ${idx + 1}`}
-                      onclick={() => void moverPaso(idx, 1)}
-                    >
-                      Bajar paso {idx + 1}
-                    </button>
-
-                    <button
-                      type="button"
-                      class="boton-secundario"
-                      disabled={procesandoPaso}
-                      aria-label={`Editar paso ${idx + 1}`}
-                      onclick={() => iniciarEdicionPaso(paso)}
-                    >
-                      Editar paso {idx + 1}
-                    </button>
-
-                    <button
-                      type="button"
-                      class="boton-peligro"
-                      disabled={procesandoPaso || modoLocal}
-                      aria-label={`Eliminar paso ${idx + 1}`}
-                      onclick={() => void borrarPaso(paso)}
-                    >
-                      Eliminar paso {idx + 1}
-                    </button>
+                  <div class="acciones-paso-editor">
+                    <div class="gestion-paso-editor">
+                      <button
+                        type="button"
+                        class="editar-paso-editor"
+                        disabled={procesandoPaso}
+                        aria-label={`Editar paso ${idx + 1}`}
+                        onclick={() => iniciarEdicionPaso(paso)}
+                      >
+                        <PencilLine size={17} aria-hidden="true" /> Editar
+                      </button>
+                      <button
+                        type="button"
+                        class="eliminar-paso-editor"
+                        disabled={procesandoPaso || modoLocal}
+                        aria-label={`Eliminar paso ${idx + 1}`}
+                        onclick={() => void borrarPaso(paso)}
+                      >
+                        <Trash2 size={17} aria-hidden="true" /> Eliminar
+                      </button>
+                    </div>
+                    {#if pasos.length > 1}
+                      <div class="orden-paso-editor" role="group" aria-label={`Orden del paso ${idx + 1}`}>
+                        <button
+                          type="button"
+                          disabled={procesandoPaso || modoLocal || idx === 0}
+                          aria-label={`Subir paso ${idx + 1}`}
+                          onclick={() => void moverPaso(idx, -1)}
+                        >
+                          <ArrowUp size={17} aria-hidden="true" /> Subir
+                        </button>
+                        <button
+                          type="button"
+                          disabled={procesandoPaso || modoLocal || idx === pasos.length - 1}
+                          aria-label={`Bajar paso ${idx + 1}`}
+                          onclick={() => void moverPaso(idx, 1)}
+                        >
+                          <ArrowDown size={17} aria-hidden="true" /> Bajar
+                        </button>
+                      </div>
+                    {/if}
                   </div>
                 </li>
               {/each}
@@ -995,11 +1077,14 @@
           {/if}
         </section>
 
-        <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-form-paso">
+        <section class="panel-editor" hidden={!formularioPasoAbierto} aria-labelledby="subtitulo-form-paso">
+          <button type="button" class="boton-secundario regreso-editor" disabled={procesandoPaso} onclick={() => void mostrarListaPasos()}>
+            <ArrowLeft size={16} aria-hidden="true" /> Volver a los pasos
+          </button>
           <h2 id="subtitulo-form-paso" tabindex="-1">
             {pasoEditandoId !== null
-              ? 'Editar paso seleccionado'
-              : 'Agregar nuevo paso al borrador'}
+              ? 'Editar paso'
+              : 'Nuevo paso'}
           </h2>
 
           <form
@@ -1009,7 +1094,7 @@
             aria-labelledby="subtitulo-form-paso"
           >
             <div class="grupo-campo">
-              <label for="paso-instruccion">Instrucción del paso (obligatorio)</label>
+              <label for="paso-instruccion">Instrucción del paso</label>
               <textarea
                 bind:this={textareaInstruccion}
                 id="paso-instruccion"
@@ -1028,7 +1113,7 @@
             </div>
 
             <div class="grupo-campo">
-              <label for="paso-archivo-captura">Subir captura desde su equipo (PNG, JPG o WebP)</label>
+              <label for="paso-archivo-captura">Captura del paso (PNG, JPG o WebP)</label>
               <input
                 bind:this={inputArchivoCaptura}
                 id="paso-archivo-captura"
@@ -1042,24 +1127,23 @@
                 <p class="ayuda-campo">Subir una captura nueva requiere conexión.</p>
               {/if}
               {#if archivoCaptura}
-                <p class="ayuda-campo">
-                  Archivo listo para subir: <strong>{archivoCaptura.name}</strong>
                   <button
                     type="button"
                     class="boton-secundario"
                     disabled={procesandoPaso}
                     onclick={quitarArchivoSeleccionado}
                   >
-                    Quitar archivo seleccionado
+                    Quitar archivo
                   </button>
-                </p>
               {/if}
             </div>
 
-            <div class="grupo-campo">
-              <label for="paso-captura">Ruta o URL de la captura (obligatorio si no sube archivo)</label>
+            <details class="opciones-paso" bind:this={detallesUrl}>
+              <summary>Usar una URL de imagen</summary>
+              <div class="grupo-campo">
+              <label for="paso-captura">Ruta o URL de la captura</label>
               <span id="paso-captura-ayuda" class="ayuda-campo">
-                Se llena automáticamente al subir una imagen, o puede usar una ruta existente como <code>/icono-512.png</code> o <code>https://...</code>
+                Úsala si la imagen ya está disponible en una dirección web.
               </span>
               <input
                 bind:this={inputCapturaUrl}
@@ -1081,12 +1165,11 @@
                   {erroresPaso.captura_url}
                 </p>
               {/if}
-            </div>
+              </div>
+            </details>
 
+            {#if (capturaUrl.trim() || vistaPreviaLocal) && seccionActiva === 'pasos' && formularioPasoAbierto}
             <div class="grupo-campo">
-              <span class="ayuda-campo">
-                Vista previa interactiva: haga clic o toque la captura para señalar dónde debe hacer clic el estudiante.
-              </span>
               <MarcaCaptura
                 capturaUrl={capturaUrl}
                 vistaPreviaLocal={vistaPreviaLocal}
@@ -1094,6 +1177,7 @@
                 posicionY={Number(posicionY ?? 0.5)}
                 alt="Vista previa de la captura del paso para señalar el punto"
                 editable={true}
+                mostrarCoordenadas={false}
                 onCambiarPosicion={(x, y) => {
                   posicionX = x;
                   posicionY = y;
@@ -1101,10 +1185,13 @@
                 }}
               />
             </div>
+            {/if}
 
+            <details class="opciones-paso" bind:this={detallesTecnicos}>
+              <summary>Detalles opcionales y ajuste de la marca</summary>
             <div class="fila-dos-columnas">
               <div class="grupo-campo">
-                <label for="paso-pos-x">Posición horizontal X entre 0 y 1 (obligatorio)</label>
+                <label for="paso-pos-x">Posición horizontal X (0 a 1)</label>
                 <input
                   bind:this={inputPosX}
                   id="paso-pos-x"
@@ -1126,7 +1213,7 @@
               </div>
 
               <div class="grupo-campo">
-                <label for="paso-pos-y">Posición vertical Y entre 0 y 1 (obligatorio)</label>
+                <label for="paso-pos-y">Posición vertical Y (0 a 1)</label>
                 <input
                   bind:this={inputPosY}
                   id="paso-pos-y"
@@ -1193,6 +1280,7 @@
                 </p>
               {/if}
             </div>
+            </details>
 
             <div class="acciones-celda">
               <button type="submit" disabled={procesandoPaso || sincronizando}>
@@ -1203,16 +1291,18 @@
                     : 'Agregar paso al borrador'}
               </button>
 
-              {#if pasoEditandoId !== null}
                 <button
                   type="button"
                   class="boton-secundario"
                   disabled={procesandoPaso}
-                  onclick={limpiarFormularioPaso}
+                  onclick={() => {
+                    limpiarFormularioPaso();
+                    errorPaso = '';
+                    void mostrarListaPasos();
+                  }}
                 >
-                  Cancelar edición de paso
+                  Cancelar
                 </button>
-              {/if}
             </div>
 
             {#if errorPaso}
@@ -1220,22 +1310,36 @@
             {/if}
           </form>
         </section>
+        </div>
 
-        <section class="bloque-seccion tarjeta-resumen" aria-labelledby="subtitulo-enviar-revision">
+        <section id="editor-panel-revision" class="panel-editor panel-revision-editor" hidden={seccionActiva !== 'revision'} aria-labelledby="subtitulo-enviar-revision">
           <h2 id="subtitulo-enviar-revision" tabindex="-1">Enviar a revisión</h2>
+          <dl class="resumen-envio-editor">
+            <div><dt>Tutorial guardado</dt><dd>{tutorial.titulo}</dd></div>
+            <div><dt>Pasos guardados</dt><dd>{pasos.length}</dd></div>
+          </dl>
           <p class="texto-secundario">
-            Cuando el borrador tenga título, categoría y al menos un paso completo, puede enviarlo a la Bandeja de revisión. Al enviarlo, la edición quedará bloqueada hasta recibir el dictamen de un Revisor.
+            Se enviará la versión guardada. La edición se bloqueará mientras un revisor evalúa el tutorial.
           </p>
 
-          <button
-            type="button"
-            disabled={enviandoRevision || modoLocal}
-            onclick={() => void enviarARevision()}
-          >
-            {enviandoRevision
-              ? 'Enviando a revisión...'
-              : 'Enviar tutorial a revisión'}
-          </button>
+          {#if pasos.length === 0}
+            <p>Agrega al menos un paso antes de enviar.</p>
+            <button type="button" class="boton-secundario" onclick={agregarPaso}>
+              <Plus size={18} aria-hidden="true" /> Agregar paso
+            </button>
+          {:else}
+            {#if modoLocal}
+              <p>El envío requiere conexión y que el borrador esté sincronizado.</p>
+            {/if}
+            <button
+              type="button"
+              class="accion-editor"
+              disabled={enviandoRevision || modoLocal || guardandoDatos || procesandoPaso}
+              onclick={() => void enviarARevision()}
+            >
+              {enviandoRevision ? 'Enviando a revisión…' : 'Enviar tutorial a revisión'}
+            </button>
+          {/if}
 
           {#if errorEnvio}
             <p role="alert" class="mensaje-error">{errorEnvio}</p>

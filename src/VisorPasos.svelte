@@ -1,19 +1,29 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import FileText from '@lucide/svelte/icons/file-text';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
   import MarcaCaptura from './MarcaCaptura.svelte';
+  import { obtenerUrlSegura } from './validaciones';
   import type { PasoTutorial } from './tipos';
 
   let {
     pasos,
     ocultarImagenes = false,
+    lecturaPublica = false,
+    lecturaTematica = false,
+    mantenerFocoEnControles = false,
   }: {
     pasos: PasoTutorial[];
     ocultarImagenes?: boolean;
+    lecturaPublica?: boolean;
+    lecturaTematica?: boolean;
+    mantenerFocoEnControles?: boolean;
   } = $props();
 
   let indiceActual = $state(0);
+  let instruccionActiva = $state<HTMLParagraphElement>();
 
   $effect(() => {
     if (pasos.length === 0) {
@@ -24,22 +34,43 @@
   });
 
   let pasoActual = $derived(pasos[indiceActual] ?? null);
+  let visorTematico = $derived(lecturaPublica || lecturaTematica);
+  let paginaPublica = $derived(
+    lecturaPublica && !ocultarImagenes ? obtenerUrlSegura(pasoActual?.pagina_url) : null
+  );
 
-  function irAnterior(): void {
-    if (indiceActual > 0) {
-      indiceActual -= 1;
-    }
-  }
-
-  function irSiguiente(): void {
-    if (indiceActual < pasos.length - 1) {
-      indiceActual += 1;
+  async function cambiarPaso(indice: number, enfocar = false): Promise<void> {
+    if (indice < 0 || indice >= pasos.length || indice === indiceActual) return;
+    indiceActual = indice;
+    if (visorTematico && enfocar && !mantenerFocoEnControles) {
+      await tick();
+      instruccionActiva?.focus();
     }
   }
 </script>
 
+{#snippet controles()}
+  <div class="acciones-celda navegacion-pasos">
+    <button
+      type="button"
+      class="boton-secundario"
+      aria-disabled={indiceActual === 0}
+      onclick={() => void cambiarPaso(indiceActual - 1, true)}
+    >
+      <ArrowLeft size={16} aria-hidden="true" /> Anterior
+    </button>
+    <button
+      type="button"
+      aria-disabled={indiceActual >= pasos.length - 1}
+      onclick={() => void cambiarPaso(indiceActual + 1, true)}
+    >
+      Siguiente <ArrowRight size={16} aria-hidden="true" />
+    </button>
+  </div>
+{/snippet}
+
 {#if pasoActual}
-  <div class="visor-pasos" class:visor-con-indice={pasos.length > 1}>
+  <div class="visor-pasos" class:visor-con-indice={pasos.length > 1} class:visor-tematico={visorTematico}>
     {#if pasos.length > 1}
       <nav class="indice-pasos-lector" aria-label="Índice de pasos">
         <ol role="list">
@@ -49,7 +80,7 @@
                 type="button"
                 aria-current={indice === indiceActual ? 'step' : undefined}
                 aria-label={`Ir al paso ${indice + 1}: ${paso.instruccion}`}
-                onclick={() => indiceActual = indice}
+                onclick={() => void cambiarPaso(indice)}
               >
                 <span class="numero-indice">{indice + 1}</span>
                 <span class="texto-indice">{paso.instruccion}</span>
@@ -68,30 +99,18 @@
           {/if}
         </div>
 
-        {#if pasos.length > 1}
-          <div class="acciones-celda navegacion-pasos">
-            <button
-              type="button"
-              class="boton-secundario"
-              aria-disabled={indiceActual === 0}
-              onclick={irAnterior}
-            >
-              <ArrowLeft size={16} /> Anterior
-            </button>
-            <button
-              type="button"
-              aria-disabled={indiceActual >= pasos.length - 1}
-              onclick={irSiguiente}
-            >
-              Siguiente <ArrowRight size={16} />
-            </button>
-          </div>
+        {#if pasos.length > 1 && !visorTematico}
+          {@render controles()}
         {/if}
       </header>
 
       <div class="lectura-paso" aria-live="polite" aria-atomic="true">
         {#key pasoActual.id}
-          <p class="paso-encabezado">{pasoActual.instruccion}</p>
+          {#if visorTematico && !mantenerFocoEnControles}
+            <p class="paso-encabezado" tabindex="-1" bind:this={instruccionActiva}>{pasoActual.instruccion}</p>
+          {:else}
+            <p class="paso-encabezado">{pasoActual.instruccion}</p>
+          {/if}
         {/key}
       </div>
 
@@ -104,7 +123,14 @@
         ocultarImagen={ocultarImagenes}
       />
 
-      {#if !ocultarImagenes && (pasoActual.captura_url || pasoActual.elemento_html || pasoActual.texto_elemento || pasoActual.pagina_url)}
+      {#if paginaPublica}
+        <a class="pagina-paso-publico" href={paginaPublica} target="_blank" rel="noopener noreferrer">
+          <span>Abrir página del paso <span class="visually-hidden">(nueva pestaña)</span></span>
+          <ExternalLink size={16} aria-hidden="true" />
+        </a>
+      {/if}
+
+      {#if !lecturaPublica && !ocultarImagenes && (pasoActual.captura_url || pasoActual.elemento_html || pasoActual.texto_elemento || pasoActual.pagina_url)}
         <details class="referencias-paso">
           <summary><FileText size={16} /> Referencias del paso</summary>
           <ul class="paso-metadatos">
@@ -133,6 +159,11 @@
             {/if}
           </ul>
         </details>
+      {/if}
+      {#if pasos.length > 1 && visorTematico}
+        <footer class="pie-visor-tematico">
+          {@render controles()}
+        </footer>
       {/if}
     </article>
   </div>

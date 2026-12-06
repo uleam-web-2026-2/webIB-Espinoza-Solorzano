@@ -6,6 +6,7 @@ export interface PerfilActual { id: number; rol: Rol }
 export const sesion = $state({
   actual: null as Session | null,
   perfil: null as PerfilActual | null,
+  perfilSinConexion: false,
   cargando: true,
   aviso: '',
 });

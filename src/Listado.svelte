@@ -5,7 +5,7 @@
   import FilaTutorial from "./FilaTutorial.svelte";
   import { sesion } from "./sesion.svelte";
 
-  import { mostrarFormato } from "./estado";
+  import { ESTADOS_TUTORIAL, mostrarFormato, nombreEstado } from "./estado";
   import type { FiltroTutorial, OrdenBiblioteca } from "./filtro";
   import type { EstadoTutorial, TutorialConCategoria } from "./tipos";
 
@@ -47,22 +47,35 @@
   } = $props();
 
   let entradaBusqueda = $state<HTMLInputElement>();
+  let esCreador = $derived(sesion.perfil?.rol === "Creador");
+  let esRevisor = $derived(sesion.perfil?.rol === "Revisor");
+  let vistaGestion = $derived(esCreador || esRevisor);
+  let tutorialesVisibles = $derived(
+    esRevisor ? tutoriales.filter(tutorial => tutorial.estado !== "borrador") : tutoriales
+  );
+  let opcionesEstado = $derived<FiltroTutorial[]>(
+    esRevisor ? ["todos", "en_revision", "publicado"] : ["todos", ...ESTADOS_TUTORIAL]
+  );
+  let totalesEstado = $derived.by(() => {
+    const totales = { todos: tutorialesVisibles.length, borrador: 0, en_revision: 0, publicado: 0 };
+    for (const tutorial of tutorialesVisibles) totales[tutorial.estado] += 1;
+    return totales;
+  });
   let categorias = $derived(
-    [...new Set(tutoriales.map(tutorial => tutorial.categorias?.nombre ?? "").filter(Boolean))]
+    [...new Set(tutorialesVisibles.map(tutorial => tutorial.categorias?.nombre ?? "").filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, "es")),
   );
   let categoriaSeleccionada = $derived(categorias.includes(categoriaActiva) ? categoriaActiva : "");
   // El Revisor nunca puede filtrar ni mostrar borradores, aunque tenga un filtro antiguo guardado.
   let filtroActivo = $derived(
-    sesion.perfil?.rol === "Revisor"
+    esRevisor
       ? (filtro === "en_revision" || filtro === "publicado" ? filtro : "todos")
       : sesion.actual ? filtro : "todos"
   );
   let terminos = $derived([...new Set(normalizarBusqueda(busqueda).split(/\s+/).filter(Boolean))]);
   let hayFiltros = $derived(Boolean(busqueda || categoriaSeleccionada || formatoActivo || filtroActivo !== "todos" || orden !== "relevancia"));
   let tutorialesFiltrados = $derived.by(() => {
-    const candidatos = tutoriales.filter((tutorial) =>
-      (sesion.perfil?.rol !== "Revisor" || tutorial.estado !== "borrador") &&
+    const candidatos = tutorialesVisibles.filter((tutorial) =>
       (filtroActivo === "todos" || tutorial.estado === filtroActivo) &&
       (!categoriaSeleccionada || tutorial.categorias?.nombre === categoriaSeleccionada) &&
       (!formatoActivo || tutorial.formato === formatoActivo),
@@ -76,6 +89,17 @@
     });
     return coincidencias.map(({ tutorial }) => tutorial);
   });
+  let filas = $derived(
+    tutorialesFiltrados.map(tutorial => ({
+      tutorial,
+      puedeEditarBorrador: esCreador && tutorial.estado === "borrador" && tutorial.autor_id === sesion.perfil?.id,
+      puedeRevisar: esRevisor && tutorial.estado === "en_revision" && tutorial.autor_id !== sesion.perfil?.id,
+      transiciones: esCreador ? estadosPermitidos(tutorial) : [],
+    }))
+  );
+  let mostrarColumnaAcciones = $derived(
+    !vistaGestion || filas.some(fila => fila.puedeEditarBorrador || fila.puedeRevisar || fila.transiciones.length > 0)
+  );
 
   function normalizarBusqueda(texto: string): string {
     return texto.trim().toLocaleLowerCase("es").normalize("NFD").replace(/\p{M}/gu, "");
@@ -107,28 +131,38 @@
   }
 </script>
 
-<section aria-labelledby="titulo-listado">
+<section class:listado-gestion={vistaGestion} aria-labelledby="titulo-listado">
   <div class="biblioteca-cabecera">
     <div class="biblioteca-texto">
       <h2 id="titulo-listado">
-        {sesion.actual
-          ? "Mis tutoriales y catálogo visible"
-          : "Tutoriales publicados"}
+        {esRevisor ? "Tutoriales para revisar y publicados" : sesion.actual ? "Mis tutoriales y catálogo visible" : "Tutoriales publicados"}
       </h2>
 
       <p class="introduccion-biblioteca texto-secundario">
-        {#if sesion.perfil?.rol === "Creador"}
+        {#if esCreador}
           Gestione sus borradores, agregue pasos desde «Editar borrador» y envíelos
           a revisión cuando estén listos.
-        {:else if sesion.perfil?.rol === "Revisor"}
-          Consulte las guías que están en revisión y las que ya fueron publicadas. Abra la
-          <a href="#/revisiones">Bandeja de revisión</a> para evaluar entregas pendientes.
+        {:else if esRevisor}
+          Consulte las guías que están en revisión y las que ya fueron publicadas.
         {:else}
           Explore los tutoriales aprobados por la comunidad o <a href="#/acceso">inicie sesión</a>
           para gestionar contenido.
         {/if}
       </p>
     </div>
+
+    {#if vistaGestion && !cargando && !error}
+      <div class="filtros-estado-gestion" role="group" aria-label="Filtrar tutoriales por estado">
+        {#each opcionesEstado as estado (estado)}
+          <button type="button" class="filtro-estado-gestion estado-{estado}"
+            aria-pressed={filtroActivo === estado}
+            onclick={() => alCambiarFiltro(estado)}>
+            <span>{estado === "todos" ? "Todos" : nombreEstado(estado)}</span>
+            <strong>{totalesEstado[estado]}</strong>
+          </button>
+        {/each}
+      </div>
+    {/if}
 
     <search aria-label="Buscar tutoriales" class="buscador-biblioteca">
       <div class="grupo-campo campo-busqueda">
@@ -139,7 +173,7 @@
             bind:value={busqueda} bind:this={entradaBusqueda} />
         </div>
       </div>
-      <div class="grupo-campo filtro-barra">
+      <div class="grupo-campo filtro-barra filtro-formato">
         <label for="filtro-formato">Formato</label>
         <select id="filtro-formato" bind:value={formatoActivo}>
           <option value="">Todos los formatos</option>
@@ -148,7 +182,7 @@
           <option value="interactivo">Interactivo</option>
         </select>
       </div>
-      {#if sesion.actual}
+      {#if sesion.actual && !vistaGestion}
         <div class="grupo-campo filtro-barra">
           <label for="filtro-estado">Filtrar por estado</label>
           <select
@@ -159,9 +193,7 @@
               alCambiarFiltro(evento.currentTarget.value as FiltroTutorial)}
           >
             <option value="todos">Todos</option>
-            {#if sesion.perfil?.rol !== "Revisor"}
-              <option value="borrador">Borrador</option>
-            {/if}
+            <option value="borrador">Borrador</option>
             <option value="en_revision">En revisión</option>
             <option value="publicado">Publicado</option>
           </select>
@@ -215,7 +247,7 @@
         Reintentar carga
       </button>
     </div>
-  {:else if tutoriales.length === 0}
+  {:else if tutorialesVisibles.length === 0}
     <div class="bloque-estado">
       {#if sesion.perfil?.rol === "Creador"}
         <p>
@@ -261,21 +293,26 @@
 
         <thead>
           <tr>
-            <th scope="col">Título</th>
-            <th scope="col">Autor</th>
-            <th scope="col">Categoría</th>
-            <th scope="col">Formato</th>
+            <th scope="col">{vistaGestion ? "Tutorial" : "Título"}</th>
+            {#if !vistaGestion}<th scope="col">Autor</th>{/if}
+            <th scope="col">{vistaGestion ? "Categoría y formato" : "Categoría"}</th>
+            {#if !vistaGestion}<th scope="col">Formato</th>{/if}
             <th scope="col">Estado</th>
-            <th scope="col">Navegación</th>
-            <th scope="col">Cambiar estado</th>
+            {#if mostrarColumnaAcciones}
+              <th scope="col">{vistaGestion ? "Acciones" : "Navegación"}</th>
+            {/if}
           </tr>
         </thead>
 
         <tbody>
-          {#each tutorialesFiltrados as tutorial (tutorial.id)}
+          {#each filas as fila (fila.tutorial.id)}
             <FilaTutorial
-              {tutorial}
-              estadosPermitidos={estadosPermitidos(tutorial)}
+              tutorial={fila.tutorial}
+              {vistaGestion}
+              {mostrarColumnaAcciones}
+              puedeEditarBorrador={fila.puedeEditarBorrador}
+              puedeRevisar={fila.puedeRevisar}
+              estadosPermitidos={fila.transiciones}
               {cambiandoId}
               {alCambiarEstado}
             />

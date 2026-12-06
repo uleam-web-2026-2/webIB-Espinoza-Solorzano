@@ -9,7 +9,8 @@
 export type EstadoTutorial = 'borrador' | 'en_revision' | 'publicado';
 export type FormatoTutorial = 'paso-a-paso' | 'video' | 'interactivo';
 export type Rol = 'Creador' | 'Revisor';
-export type ResultadoRevision = 'Aprobado' | 'Devuelto';
+export type DictamenRevision = 'Aprobado' | 'Devuelto';
+export type ResultadoRevision = DictamenRevision | 'Retirado';
 
 // 1. Tabla principal: tutoriales (entidad con máquina de estados)
 export interface Tutorial {

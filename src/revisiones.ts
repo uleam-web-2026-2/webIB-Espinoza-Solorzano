@@ -2,7 +2,7 @@ import { traducirRespuestaHttp } from './errores';
 import { supabase } from './supabase';
 import type {
   RespuestaRegistroRevision,
-  ResultadoRevision,
+  DictamenRevision,
   Revision,
 } from './tipos';
 export {
@@ -81,23 +81,43 @@ export async function listarRevisionesTutorial(
 // Registrar dictamen y actualizar estado en una sola transacción mediante RPC en PostgreSQL.
 export async function registrarRevisionTutorial(
   tutorialId: number,
-  resultado: ResultadoRevision,
+  resultado: DictamenRevision,
   observaciones: string,
   fechaEsperada: string | null
+): Promise<RespuestaRegistroRevision> {
+  return enviarRevision('registrar_revision_tutorial', {
+    p_tutorial_id: tutorialId,
+    p_resultado: resultado,
+    p_fecha_esperada: fechaEsperada,
+    p_observaciones: observaciones.trim() || null,
+  }, 'registrar la revisión del tutorial');
+}
+
+export async function registrarBajaTutorial(
+  tutorialId: number,
+  motivo: string,
+  fechaEsperada: string | null
+): Promise<RespuestaRegistroRevision> {
+  return enviarRevision('registrar_baja_tutorial', {
+    p_tutorial_id: tutorialId,
+    p_fecha_esperada: fechaEsperada,
+    p_observaciones: motivo.trim(),
+  }, 'dar de baja el tutorial');
+}
+
+async function enviarRevision(
+  funcion: string,
+  datos: Record<string, number | string | null>,
+  accion: string
 ): Promise<RespuestaRegistroRevision> {
   const encabezados = await construirEncabezados(true);
 
   const respuesta = await fetch(
-    `${URL_BASE}/rest/v1/rpc/registrar_revision_tutorial`,
+    `${URL_BASE}/rest/v1/rpc/${funcion}`,
     {
       method: 'POST',
       headers: encabezados,
-      body: JSON.stringify({
-        p_tutorial_id: tutorialId,
-        p_resultado: resultado,
-        p_fecha_esperada: fechaEsperada,
-        p_observaciones: observaciones.trim() || null,
-      }),
+      body: JSON.stringify(datos),
     }
   );
 
@@ -110,7 +130,7 @@ export async function registrarRevisionTutorial(
       traducirRespuestaHttp(
         respuesta.status,
         detalle?.message,
-        'registrar la revisión del tutorial'
+        accion
       )
     );
   }

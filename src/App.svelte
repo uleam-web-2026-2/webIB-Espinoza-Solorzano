@@ -3,7 +3,11 @@
   import { onMount, tick } from "svelte";
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import BookOpen from '@lucide/svelte/icons/book-open';
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
+  import CodeXml from '@lucide/svelte/icons/code-xml';
+  import Database from '@lucide/svelte/icons/database';
+  import FolderOpen from '@lucide/svelte/icons/folder-open';
   import House from '@lucide/svelte/icons/house';
   import LibraryBig from '@lucide/svelte/icons/library-big';
   import LogOut from '@lucide/svelte/icons/log-out';
@@ -40,6 +44,7 @@
 
   import {
     ESTADOS_TUTORIAL,
+    mostrarFormato,
     nombreEstado,
     puedeCambiar,
   } from "./estado";
@@ -60,8 +65,34 @@
 
   // 1. ESTADO DE LA APLICACIÓN Y ENRUTADOR POR HASH
   let tutoriales = $state<TutorialConCategoria[]>([]);
-  let publicados = $derived(tutoriales.filter(tutorial => tutorial.estado === "publicado"));
-  let recientes = $derived(publicados.slice(0, 3));
+  // La aprobación actualiza la fecha del tutorial. Las publicaciones antiguas pueden no tenerla.
+  let publicados = $derived(
+    tutoriales
+      .filter(tutorial => tutorial.estado === "publicado")
+      .sort((a, b) =>
+        Date.parse(b.fecha_actualizacion ?? b.fecha_creacion)
+        - Date.parse(a.fecha_actualizacion ?? a.fecha_creacion)
+        || b.id - a.id
+      )
+  );
+  let destacado = $derived(publicados[0]);
+  let publicacionesRecientes = $derived(publicados.slice(1));
+  let categoriaReciente = $state("");
+  let categoriasRecientes = $derived(
+    [...new Set(publicacionesRecientes.flatMap(tutorial =>
+      tutorial.categorias?.nombre ? [tutorial.categorias.nombre] : []
+    ))].sort((a, b) => a.localeCompare(b, "es"))
+  );
+  let categoriaRecienteActiva = $derived(categoriasRecientes.includes(categoriaReciente) ? categoriaReciente : "");
+  let recientes = $derived(
+    publicacionesRecientes
+      .filter(tutorial => !categoriaRecienteActiva || tutorial.categorias?.nombre === categoriaRecienteActiva)
+      .slice(0, 4)
+  );
+  const iconosTema = new Map([
+    ["programación", CodeXml],
+    ["bases de datos", Database],
+  ]);
   let temasInicio = $derived.by(() => {
     const temas = new Map<string, number>();
     for (const tutorial of publicados) {
@@ -104,6 +135,7 @@
 
   const retornoRegistro = new URL(window.location.href).searchParams.get("confirmacion") === "registro";
   let ruta = $state(retornoRegistro ? "#/acceso" : window.location.hash || "#/inicio");
+  let enBiblioteca = $derived(ruta === "#/" || ruta === "");
 
   const nombresRutas = new Map([
     ["#/inicio", "Inicio"], ["#/", "Biblioteca"], ["#/nuevo", "Nuevo tutorial"],
@@ -192,7 +224,6 @@
   }
 
   let tituloPrincipal = $derived.by(() => {
-    if (ruta === "#/inicio") return "Aprende. Crea. Comparte.";
     if (ruta === "#/acceso") return "Acceso a TutorHub";
     return tituloVista.split(" | ")[0];
   });
@@ -260,6 +291,7 @@
         };
 
         let perfil: PerfilActual | null = null;
+        let perfilSinConexion = false;
 
         // Primero se consulta el perfil del usuario autenticado.
         try {
@@ -269,7 +301,10 @@
               headers: encabezados,
               cache: "no-store",
             }
-          );
+          ).catch((err: unknown) => {
+            perfilSinConexion = true;
+            throw err;
+          });
 
           if (carga !== generacion) return;
 
@@ -300,6 +335,7 @@
         }
 
         sesion.perfil = perfil;
+        sesion.perfilSinConexion = perfilSinConexion;
 
         if (perfil && cupon) {
           await registrarLlegadaEmbudo(
@@ -431,6 +467,7 @@
         prepararAlmacenDeSesion(uid);
         tutoriales = [];
         sesion.perfil = null;
+        sesion.perfilSinConexion = false;
         sesion.cargando = true;
 
         if (uid) sesion.aviso = "";
@@ -448,11 +485,16 @@
       }, 0);
     });
 
+    const recuperarPerfil = () => {
+      if (sesion.actual && !sesion.perfil) void cargarTutoriales();
+    };
+    window.addEventListener("online", recuperarPerfil);
     navegacionInicial = false;
 
     return () => {
       ++generacion;
       subscription.unsubscribe();
+      window.removeEventListener("online", recuperarPerfil);
     };
   });
 
@@ -616,9 +658,14 @@
     cerrarMenuCuenta();
 
     const destino = window.location.hash || "#/inicio";
+    const entrandoInicio = destino === "#/inicio" && ruta !== destino;
     const entradaExistente = registrarEntrada(destino, ruta);
 
     ruta = destino;
+
+    if (entrandoInicio && !sesion.cargando && !cargando) {
+      void cargarTutoriales();
+    }
 
     if (!navegacionInicial) {
       setTimeout(() => encabezadoPrincipal?.focus({ preventScroll: entradaExistente }), 0);
@@ -654,16 +701,20 @@
       </a>
     </div>
 
+    {#if !enBiblioteca}
     <form class="busqueda-cabecera" role="search" aria-label="Búsqueda global" onsubmit={buscarDesdeCabecera}>
       <label for="busqueda-global" class="visually-hidden">Buscar en TutorHub</label>
       <input id="busqueda-global" type="search" placeholder="Buscar tutoriales…" bind:value={busquedaCabecera} />
       <button type="submit" aria-label="Buscar"><Search size={21} /></button>
     </form>
+    {/if}
 
     <div class="cabecera-acciones">
+      {#if sesion.perfil?.rol === "Creador"}
       <a class="enlace-boton accion-nuevo" href="#/nuevo" aria-label="Crear tutorial" aria-current={ruta === "#/nuevo" ? "page" : undefined}>
         <Plus size={19} /> <span>Crear tutorial</span>
       </a>
+      {/if}
 
       {#if sesion.actual}
         <div class="control-cuenta" bind:this={controlCuenta} onfocusout={(evento) => {
@@ -730,6 +781,7 @@
         </a>
       </li>
 
+      {#if sesion.perfil?.rol === "Revisor"}
       <li>
         <a
           href="#/revisiones"
@@ -740,25 +792,31 @@
           <ClipboardCheck size={18} /> Bandeja de revisión
         </a>
       </li>
+      {/if}
     </ul>
   </div>
 </nav>
 
 {#snippet encabezadoVista()}
   <h1 id="titulo-principal" tabindex="-1" bind:this={encabezadoPrincipal}>
-    {tituloPrincipal}
+    {#if ruta === "#/inicio"}
+      Tutoriales de <span class="portada-titulo-acento">la comunidad</span>
+    {:else}
+      {tituloPrincipal}
+    {/if}
   </h1>
 {/snippet}
 
 <main
   id="contenido-principal"
   class:portada={ruta === "#/inicio"}
-  class:pagina-biblioteca={ruta === "#/" || ruta === ""}
+  class:pagina-biblioteca={enBiblioteca}
   class:pagina-acceso={ruta === "#/acceso" || ruta === "#/registro"}
   class:pagina-inicio-sesion={ruta === "#/acceso" && !sesion.actual && !sesion.cargando}
   class:pagina-privacidad={ruta === "#/privacidad"}
   class:pagina-lectura={idTutorialDetalle !== null || idTutorialRevision !== null}
   class:pagina-detalle={idTutorialDetalle !== null}
+  class:pagina-dictamen={idTutorialRevision !== null}
   class:pagina-creacion={ruta === "#/nuevo" || idTutorialEditor !== null}
   class:pagina-revisiones={ruta === "#/revisiones"}
 >
@@ -769,31 +827,34 @@
   {/if}
 
   {#if ruta === "#/inicio"}
-    <div class="portada-presentacion">
+    <div class="portada-presentacion" class:portada-con-destacado={Boolean(destacado)}>
       <div class="portada-texto">
         {@render encabezadoVista()}
 
         <div class="intro-acciones">
-          <p>Encuentra una guía paso a paso o comparte lo que sabes creando tu propio tutorial.</p>
+          <p>Busca un tema y sigue las instrucciones a tu ritmo. Puedes leer las guías sin iniciar sesión.</p>
 
           <div class="portada-enlaces">
-            <a class="enlace-boton" href="#/">Explorar biblioteca <span aria-hidden="true">↗</span></a>
-            <a href={sesion.actual ? "#/nuevo" : "#/acceso"}>Crear un tutorial</a>
+            <a class="enlace-boton" href="#/">Explorar biblioteca <ArrowRight size={18} aria-hidden="true" /></a>
           </div>
         </div>
       </div>
 
-      <div class="portada-visual">
-        <img src="./tutorhub-mesa-estudio.webp" alt="" width="900" height="1125" fetchpriority="high" />
-
-        {#if recientes[0]}
-          <a class="portada-destacado" href={`#/tutoriales/${recientes[0].id}`}>
-            <span>Último tutorial publicado</span>
-            <strong>{recientes[0].titulo}</strong>
-            <span class="portada-destacado-flecha" aria-hidden="true">↗</span>
+      {#if destacado}
+        <section class="portada-ultimo" aria-labelledby="titulo-portada-ultimo">
+          <h2 id="titulo-portada-ultimo"><BookOpen size={18} aria-hidden="true" /> Último tutorial publicado</h2>
+          <p class="portada-ultimo-meta">
+            {destacado.categorias?.nombre ?? 'Sin categoría'} · {mostrarFormato(destacado.formato)}
+          </p>
+          <a class="portada-destacado" href={`#/tutoriales/${destacado.id}`}>
+            <strong>{destacado.titulo}</strong>
+            <span class="portada-destacado-icono" aria-hidden="true">
+              <ArrowRight class="portada-destacado-flecha" size={21} />
+            </span>
           </a>
-        {/if}
-      </div>
+          {#if destacado.descripcion}<p class="portada-ultimo-descripcion">{destacado.descripcion}</p>{/if}
+        </section>
+      {/if}
     </div>
 
   {:else if ruta === "#/privacidad"}
@@ -806,7 +867,7 @@
       </div>
     </header>
 
-  {:else if idTutorialDetalle === null || sesion.cargando}
+  {:else if ruta !== "#/revisiones" && (idTutorialDetalle === null || sesion.cargando)}
     {@render encabezadoVista()}
   {/if}
 
@@ -843,22 +904,25 @@
 
           <div class="temas-inicio">
             {#each temasInicio as [nombre, cantidad] (nombre)}
+              {@const IconoTema = iconosTema.get(nombre.toLocaleLowerCase("es")) ?? FolderOpen}
               <button type="button" onclick={() => abrirBiblioteca("", nombre)}>
-                <span class="tema-marca" aria-hidden="true"></span>
-                <span>
+                <span class="tema-icono"><IconoTema size={24} aria-hidden="true" /></span>
+                <span class="tema-texto">
                   <strong>{nombre}</strong>
                   <small>{cantidad} {cantidad === 1 ? "tutorial" : "tutoriales"}</small>
                 </span>
+                <ArrowRight class="tema-flecha" size={18} aria-hidden="true" />
               </button>
             {/each}
           </div>
         </section>
       {/if}
 
+      {#if cargando || error || recientes.length || !destacado}
       <section class="portada-recientes" aria-labelledby="recientes">
         <div class="portada-recientes-cabecera">
-          <h2 id="recientes">Tutoriales publicados recientemente</h2>
-          <a href="#/">Ver toda la biblioteca <span aria-hidden="true">→</span></a>
+          <h2 id="recientes">Publicaciones recientes</h2>
+          <a href="#/">Ver toda la biblioteca</a>
         </div>
 
         {#if cargando}
@@ -871,15 +935,32 @@
             <p role="status">Copia guardada el {formatearFechaCopia(fechaCopia)}</p>
           {/if}
 
+          {#if categoriasRecientes.length > 1}
+            <div class="filtros-recientes" role="group" aria-label="Categorías de publicaciones recientes">
+              <button type="button" aria-pressed={!categoriaRecienteActiva} onclick={() => categoriaReciente = ""}>
+                Todas
+              </button>
+              {#each categoriasRecientes as categoria (categoria)}
+                <button type="button" aria-pressed={categoriaRecienteActiva === categoria}
+                  onclick={() => categoriaReciente = categoria}>
+                  {categoria}
+                </button>
+              {/each}
+            </div>
+            <p class="visually-hidden" role="status">
+              {recientes.length} {recientes.length === 1 ? "tutorial visible" : "tutoriales visibles"}
+            </p>
+          {/if}
           <div class="fichas">
             {#each recientes as tutorial (tutorial.id)}
-              <FichaTutorial {tutorial} />
+              <FichaTutorial {tutorial} compacta />
             {:else}
               <p>Todavía no hay tutoriales publicados.</p>
             {/each}
           </div>
         {/if}
       </section>
+      {/if}
 
     {:else if ruta === "#/acceso"}
       {#if errorConfirmacionRegistro}
@@ -919,7 +1000,7 @@
       {/key}
 
     {:else if ruta === "#/revisiones"}
-      <BandejaRevision />
+      <BandejaRevision bind:encabezadoPrincipal />
 
     {:else if idTutorialRevision !== null}
       {#key idTutorialRevision}
@@ -935,6 +1016,7 @@
           idTutorial={idTutorialDetalle}
           bind:encabezadoPrincipal
           tutorialInicial={tutorialSeleccionado}
+          onTutorialRetirado={() => void cargarTutoriales()}
           cupon={cupon?.codigo ?? ""}
           llegada={cupon?.fechaLlegada ?? null}
           onCuponGastado={() => {

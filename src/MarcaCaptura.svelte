@@ -10,6 +10,7 @@
     posicionY = 0.5,
     alt,
     editable = false,
+    mostrarCoordenadas = true,
     ocultarImagen = false,
     onCambiarPosicion,
   }: {
@@ -19,6 +20,7 @@
     posicionY?: number;
     alt: string;
     editable?: boolean;
+    mostrarCoordenadas?: boolean;
     ocultarImagen?: boolean;
     onCambiarPosicion?: (x: number, y: number) => void;
   } = $props();
@@ -188,8 +190,11 @@
         <span class="marca-clic-centro"></span>
       </span>
     </button>
-    <p class="ayuda-campo" aria-live="polite">
-      Punto señalado: X {xSeguro.toFixed(2)} ({Math.round(xSeguro * 100)}%), Y {ySeguro.toFixed(2)} ({Math.round(ySeguro * 100)}%). Haga clic sobre la imagen o use las flechas del teclado para mover la marca.
+    <p class="ayuda-campo">
+      <span class:visually-hidden={!mostrarCoordenadas} aria-live="polite">
+        Punto señalado: X {xSeguro.toFixed(2)} ({Math.round(xSeguro * 100)}%), Y {ySeguro.toFixed(2)} ({Math.round(ySeguro * 100)}%).
+      </span>
+      Selecciona un punto en la imagen o mueve la marca con las flechas del teclado.
     </p>
   {:else}
     <div class="marco-captura">
