@@ -24,6 +24,7 @@
   } from './pasos';
   import { listarRevisionesTutorial } from './revisiones';
   import { sesion } from './sesion.svelte';
+  import { esUrlExternaHttp, pasosSinEnlaceVideo } from './validaciones';
   import {
     actualizarBorradorTutorial,
     enviarTutorialRevision,
@@ -38,6 +39,8 @@
     Revision,
     TutorialConCategoria,
   } from './tipos';
+
+  const CAPTURA_RESPALDO_VIDEO = '/icono-512.png';
 
   let {
     idTutorial,
@@ -196,6 +199,12 @@
 
   let puedeEditar = $derived(
     Boolean(esAutorCreador && tutorial?.estado === 'borrador')
+  );
+
+  let esFormatoVideo = $derived(tutorial?.formato === 'video');
+  let esFormatoInteractivo = $derived(tutorial?.formato === 'interactivo');
+  let pasosFaltantesVideo = $derived(
+    esFormatoVideo ? pasosSinEnlaceVideo(pasos) : []
   );
 
   function sincronizarFormularioTutorial(item: TutorialConCategoria): void {
@@ -533,16 +542,24 @@
     if (!intentoGuardarPaso) return;
     erroresPaso = validarDatosPaso({
       instruccion,
-      captura_url: archivoCaptura ? '/capturas-tutoriales/0/pendiente.webp' : capturaUrl,
+      captura_url: esFormatoVideo
+        ? CAPTURA_RESPALDO_VIDEO
+        : archivoCaptura
+          ? '/capturas-tutoriales/0/pendiente.webp'
+          : capturaUrl,
       posicion_x: posicionX,
       posicion_y: posicionY,
       pagina_url: paginaUrl,
+      exigirEnlaceVideo: esFormatoVideo,
+      exigirCaptura: esFormatoInteractivo,
     });
   }
 
   function enfocarPrimerErrorPaso(err: ErroresValidacionPaso): void {
     if (err.instruccion) {
       textareaInstruccion?.focus();
+    } else if (esFormatoVideo && err.pagina_url) {
+      inputPaginaUrl?.focus();
     } else if (err.captura_url) {
       if (detallesUrl) detallesUrl.open = true;
       inputCapturaUrl?.focus();
@@ -560,9 +577,13 @@
 
   function confirmarCambioDePaso(): boolean {
     const paso = pasos.find(item => item.id === pasoEditandoId);
+    const capturaGuardada =
+      !esFormatoInteractivo && paso?.captura_url === CAPTURA_RESPALDO_VIDEO
+        ? ''
+        : (paso?.captura_url ?? '');
     const hayCambios = archivoCaptura !== null ||
       instruccion !== (paso?.instruccion ?? '') ||
-      capturaUrl !== (paso?.captura_url ?? '') ||
+      capturaUrl !== capturaGuardada ||
       posicionX !== Number(paso?.posicion_x ?? 0.5) ||
       posicionY !== Number(paso?.posicion_y ?? 0.5) ||
       elementoHtml !== (paso?.elemento_html ?? '') ||
@@ -589,7 +610,10 @@
     limpiarFormularioPaso();
     pasoEditandoId = paso.id;
     instruccion = paso.instruccion;
-    capturaUrl = paso.captura_url;
+    capturaUrl =
+      !esFormatoInteractivo && paso.captura_url === CAPTURA_RESPALDO_VIDEO
+        ? ''
+        : paso.captura_url;
     posicionX = Number(paso.posicion_x);
     posicionY = Number(paso.posicion_y);
     elementoHtml = paso.elemento_html ?? '';
@@ -626,10 +650,16 @@
 
     const validacion = validarDatosPaso({
       instruccion,
-      captura_url: archivoCaptura ? '/capturas-tutoriales/0/pendiente.webp' : capturaUrl,
+      captura_url: esFormatoVideo
+        ? CAPTURA_RESPALDO_VIDEO
+        : archivoCaptura
+          ? '/capturas-tutoriales/0/pendiente.webp'
+          : capturaUrl,
       posicion_x: posicionX,
       posicion_y: posicionY,
       pagina_url: paginaUrl,
+      exigirEnlaceVideo: esFormatoVideo,
+      exigirCaptura: esFormatoInteractivo,
     });
 
     erroresPaso = validacion;
@@ -642,9 +672,14 @@
     procesandoPaso = true;
 
     try {
+      const urlCapturaBase =
+        esFormatoVideo || (!esFormatoInteractivo && !archivoCaptura)
+          ? (capturaUrl.trim() || CAPTURA_RESPALDO_VIDEO)
+          : capturaUrl.trim();
+
       const datos = {
         instruccion: instruccion.trim(),
-        captura_url: capturaUrl.trim(),
+        captura_url: urlCapturaBase,
         posicion_x: Number(posicionX),
         posicion_y: Number(posicionY),
         elemento_html: elementoHtml.trim() || null,
@@ -652,7 +687,7 @@
         pagina_url: paginaUrl.trim() || null,
       };
       if (modoLocal) {
-        if (archivoCaptura) {
+        if (!esFormatoVideo && archivoCaptura) {
           errorPaso = 'La carga de archivos requiere conexión. Puede guardar el texto con la captura actual.';
           return;
         }
@@ -681,8 +716,8 @@
         }
         return;
       }
-      let urlFinal = capturaUrl.trim();
-      if (archivoCaptura) {
+      let urlFinal = urlCapturaBase;
+      if (!esFormatoVideo && archivoCaptura) {
         urlFinal = await subirCapturaPaso(tutorial.id, archivoCaptura);
         capturaUrl = urlFinal;
         archivoCaptura = null;
@@ -774,6 +809,11 @@
     if (pasos.length === 0) {
       errorEnvio =
         'Agregue al menos un paso en este editor antes de enviar el tutorial a revisión.';
+      return;
+    }
+
+    if (esFormatoVideo && pasosFaltantesVideo.length > 0) {
+      errorEnvio = `En formato Video todos los pasos deben incluir un enlace web válido (https://...). Revise el paso ${pasosFaltantesVideo.join(', ')}.`;
       return;
     }
 
@@ -959,6 +999,11 @@
                   <option value="video">Video</option>
                   <option value="interactivo">Interactivo</option>
                 </select>
+                {#if formato === 'video'}
+                  <p class="ayuda-campo">
+                    En formato Video, cada paso deberá incluir un enlace web obligatorio (https://...) para que el revisor lo verifique.
+                  </p>
+                {/if}
               </div>
             </div>
 
@@ -1005,7 +1050,11 @@
 
           {#if pasos.length === 0}
             <p class="bloque-estado">
-              Agrega el primer paso con una instrucción y una captura.
+              {esFormatoVideo
+                ? 'Agrega el primer paso con una instrucción y el enlace del video.'
+                : esFormatoInteractivo
+                  ? 'Agrega el primer paso con una instrucción y una captura.'
+                  : 'Agrega el primer paso con una instrucción (la captura es opcional).'}
             </p>
           {:else}
             <ol class="lista-pasos" role="list">
@@ -1014,7 +1063,18 @@
                   <p class="paso-encabezado">
                     <strong>Paso {idx + 1}:</strong> {paso.instruccion}
                   </p>
-                  {#if paso.captura_url}
+                  {#if esFormatoVideo}
+                    {#if esUrlExternaHttp(paso.pagina_url ?? '')}
+                      <p class="ayuda-campo">
+                        Enlace del video: <a href={paso.pagina_url?.trim()} target="_blank" rel="noopener noreferrer">{paso.pagina_url?.trim()}</a>
+                      </p>
+                    {:else}
+                      <p class="mensaje-error" role="alert">
+                        Falta un enlace de video válido (https://...) en este paso. Edítalo antes de enviar a revisión.
+                      </p>
+                    {/if}
+                  {/if}
+                  {#if !esFormatoVideo && paso.captura_url && paso.captura_url !== CAPTURA_RESPALDO_VIDEO}
                     <details class="opciones-paso">
                       <summary>Ver captura del paso {idx + 1}</summary>
                       {#if seccionActiva === 'pasos' && !formularioPasoAbierto}
@@ -1112,175 +1172,209 @@
               {/if}
             </div>
 
-            <div class="grupo-campo">
-              <label for="paso-archivo-captura">Captura del paso (PNG, JPG o WebP)</label>
-              <input
-                bind:this={inputArchivoCaptura}
-                id="paso-archivo-captura"
-                name="archivo_captura"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                disabled={modoLocal}
-                onchange={seleccionarArchivoCaptura}
-              />
-              {#if modoLocal}
-                <p class="ayuda-campo">Subir una captura nueva requiere conexión.</p>
-              {/if}
-              {#if archivoCaptura}
-                  <button
-                    type="button"
-                    class="boton-secundario"
-                    disabled={procesandoPaso}
-                    onclick={quitarArchivoSeleccionado}
-                  >
-                    Quitar archivo
-                  </button>
-              {/if}
-            </div>
-
-            <details class="opciones-paso" bind:this={detallesUrl}>
-              <summary>Usar una URL de imagen</summary>
+            {#if esFormatoVideo}
               <div class="grupo-campo">
-              <label for="paso-captura">Ruta o URL de la captura</label>
-              <span id="paso-captura-ayuda" class="ayuda-campo">
-                Úsala si la imagen ya está disponible en una dirección web.
-              </span>
-              <input
-                bind:this={inputCapturaUrl}
-                id="paso-captura"
-                name="captura_url"
-                type="text"
-                bind:value={capturaUrl}
-                autocorrect="off"
-                autocapitalize="none"
-                spellcheck="false"
-                required={!archivoCaptura}
-                aria-invalid={erroresPaso.captura_url ? 'true' : undefined}
-                aria-describedby={erroresPaso.captura_url
-                  ? 'paso-captura-ayuda paso-captura-error'
-                  : 'paso-captura-ayuda'}
-              />
-              {#if erroresPaso.captura_url}
-                <p id="paso-captura-error" class="mensaje-error" role="alert">
-                  {erroresPaso.captura_url}
-                </p>
-              {/if}
-              </div>
-            </details>
-
-            {#if (capturaUrl.trim() || vistaPreviaLocal) && seccionActiva === 'pasos' && formularioPasoAbierto}
-            <div class="grupo-campo">
-              <MarcaCaptura
-                capturaUrl={capturaUrl}
-                vistaPreviaLocal={vistaPreviaLocal}
-                posicionX={Number(posicionX ?? 0.5)}
-                posicionY={Number(posicionY ?? 0.5)}
-                alt="Vista previa de la captura del paso para señalar el punto"
-                editable={true}
-                mostrarCoordenadas={false}
-                onCambiarPosicion={(x, y) => {
-                  posicionX = x;
-                  posicionY = y;
-                  actualizarValidacionPasoEnVivo();
-                }}
-              />
-            </div>
-            {/if}
-
-            <details class="opciones-paso" bind:this={detallesTecnicos}>
-              <summary>Detalles opcionales y ajuste de la marca</summary>
-            <div class="fila-dos-columnas">
-              <div class="grupo-campo">
-                <label for="paso-pos-x">Posición horizontal X (0 a 1)</label>
+                <label for="paso-pagina">Enlace del video (obligatorio)</label>
+                <span id="paso-pagina-ayuda" class="ayuda-campo">
+                  Pega el enlace público del video (YouTube, Vimeo, Drive, etc.) con https://. El revisor lo comprobará antes de publicar.
+                </span>
                 <input
-                  bind:this={inputPosX}
-                  id="paso-pos-x"
-                  name="posicion_x"
-                  type="number"
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  bind:value={posicionX}
+                  bind:this={inputPaginaUrl}
+                  id="paso-pagina"
+                  name="pagina_url"
+                  type="url"
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  bind:value={paginaUrl}
                   required
-                  aria-invalid={erroresPaso.posicion_x ? 'true' : undefined}
-                  aria-describedby={erroresPaso.posicion_x ? 'paso-posx-error' : undefined}
-                />
-                {#if erroresPaso.posicion_x}
-                  <p id="paso-posx-error" class="mensaje-error" role="alert">
-                    {erroresPaso.posicion_x}
-                  </p>
-                {/if}
-              </div>
-
-              <div class="grupo-campo">
-                <label for="paso-pos-y">Posición vertical Y (0 a 1)</label>
-                <input
-                  bind:this={inputPosY}
-                  id="paso-pos-y"
-                  name="posicion_y"
-                  type="number"
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  bind:value={posicionY}
-                  required
-                  aria-invalid={erroresPaso.posicion_y ? 'true' : undefined}
-                  aria-describedby={erroresPaso.posicion_y ? 'paso-posy-error' : undefined}
-                />
-                {#if erroresPaso.posicion_y}
-                  <p id="paso-posy-error" class="mensaje-error" role="alert">
-                    {erroresPaso.posicion_y}
-                  </p>
-                {/if}
-              </div>
-            </div>
-
-            <div class="fila-dos-columnas">
-              <div class="grupo-campo">
-                <label for="paso-elemento">Etiqueta HTML señalada (opcional)</label>
-                <input
-                  id="paso-elemento"
-                  name="elemento_html"
-                  type="text"
-                  bind:value={elementoHtml}
                   autocorrect="off"
                   autocapitalize="none"
                   spellcheck="false"
+                  aria-invalid={erroresPaso.pagina_url ? 'true' : undefined}
+                  aria-describedby={erroresPaso.pagina_url
+                    ? 'paso-pagina-ayuda paso-pagina-error'
+                    : 'paso-pagina-ayuda'}
                 />
+                {#if erroresPaso.pagina_url}
+                  <p id="paso-pagina-error" class="mensaje-error" role="alert">
+                    {erroresPaso.pagina_url}
+                  </p>
+                {/if}
+              </div>
+            {:else}
+              <div class="grupo-campo">
+                <label for="paso-archivo-captura">
+                  {esFormatoInteractivo
+                    ? 'Captura del paso (obligatoria — PNG, JPG o WebP)'
+                    : 'Captura del paso (opcional — PNG, JPG o WebP)'}
+                </label>
+                <input
+                  bind:this={inputArchivoCaptura}
+                  id="paso-archivo-captura"
+                  name="archivo_captura"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={modoLocal}
+                  onchange={seleccionarArchivoCaptura}
+                />
+                {#if modoLocal}
+                  <p class="ayuda-campo">Subir una captura nueva requiere conexión.</p>
+                {/if}
+                {#if archivoCaptura}
+                    <button
+                      type="button"
+                      class="boton-secundario"
+                      disabled={procesandoPaso}
+                      onclick={quitarArchivoSeleccionado}
+                    >
+                      Quitar archivo
+                    </button>
+                {/if}
+              </div>
+
+              <details class="opciones-paso" bind:this={detallesUrl}>
+                <summary>Usar una URL de imagen</summary>
+                <div class="grupo-campo">
+                <label for="paso-captura">Ruta o URL de la captura</label>
+                <span id="paso-captura-ayuda" class="ayuda-campo">
+                  Úsala si la imagen ya está disponible en una dirección web.
+                </span>
+                <input
+                  bind:this={inputCapturaUrl}
+                  id="paso-captura"
+                  name="captura_url"
+                  type="text"
+                  bind:value={capturaUrl}
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  required={esFormatoInteractivo && !archivoCaptura}
+                  aria-invalid={erroresPaso.captura_url ? 'true' : undefined}
+                  aria-describedby={erroresPaso.captura_url
+                    ? 'paso-captura-ayuda paso-captura-error'
+                    : 'paso-captura-ayuda'}
+                />
+                {#if erroresPaso.captura_url}
+                  <p id="paso-captura-error" class="mensaje-error" role="alert">
+                    {erroresPaso.captura_url}
+                  </p>
+                {/if}
+                </div>
+              </details>
+
+              {#if (capturaUrl.trim() || vistaPreviaLocal) && seccionActiva === 'pasos' && formularioPasoAbierto}
+              <div class="grupo-campo">
+                <MarcaCaptura
+                  capturaUrl={capturaUrl}
+                  vistaPreviaLocal={vistaPreviaLocal}
+                  posicionX={Number(posicionX ?? 0.5)}
+                  posicionY={Number(posicionY ?? 0.5)}
+                  alt="Vista previa de la captura del paso para señalar el punto"
+                  editable={true}
+                  mostrarCoordenadas={false}
+                  onCambiarPosicion={(x, y) => {
+                    posicionX = x;
+                    posicionY = y;
+                    actualizarValidacionPasoEnVivo();
+                  }}
+                />
+              </div>
+              {/if}
+
+              <details class="opciones-paso" bind:this={detallesTecnicos}>
+                <summary>Detalles opcionales y ajuste de la marca</summary>
+              <div class="fila-dos-columnas">
+                <div class="grupo-campo">
+                  <label for="paso-pos-x">Posición horizontal X (0 a 1)</label>
+                  <input
+                    bind:this={inputPosX}
+                    id="paso-pos-x"
+                    name="posicion_x"
+                    type="number"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    bind:value={posicionX}
+                    required
+                    aria-invalid={erroresPaso.posicion_x ? 'true' : undefined}
+                    aria-describedby={erroresPaso.posicion_x ? 'paso-posx-error' : undefined}
+                  />
+                  {#if erroresPaso.posicion_x}
+                    <p id="paso-posx-error" class="mensaje-error" role="alert">
+                      {erroresPaso.posicion_x}
+                    </p>
+                  {/if}
+                </div>
+
+                <div class="grupo-campo">
+                  <label for="paso-pos-y">Posición vertical Y (0 a 1)</label>
+                  <input
+                    bind:this={inputPosY}
+                    id="paso-pos-y"
+                    name="posicion_y"
+                    type="number"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    bind:value={posicionY}
+                    required
+                    aria-invalid={erroresPaso.posicion_y ? 'true' : undefined}
+                    aria-describedby={erroresPaso.posicion_y ? 'paso-posy-error' : undefined}
+                  />
+                  {#if erroresPaso.posicion_y}
+                    <p id="paso-posy-error" class="mensaje-error" role="alert">
+                      {erroresPaso.posicion_y}
+                    </p>
+                  {/if}
+                </div>
+              </div>
+
+              <div class="fila-dos-columnas">
+                <div class="grupo-campo">
+                  <label for="paso-elemento">Etiqueta HTML señalada (opcional)</label>
+                  <input
+                    id="paso-elemento"
+                    name="elemento_html"
+                    type="text"
+                    bind:value={elementoHtml}
+                    autocorrect="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                  />
+                </div>
+
+                <div class="grupo-campo">
+                  <label for="paso-texto-elem">Texto visible del botón o control (opcional)</label>
+                  <input
+                    id="paso-texto-elem"
+                    name="texto_elemento"
+                    type="text"
+                    bind:value={textoElemento}
+                  />
+                </div>
               </div>
 
               <div class="grupo-campo">
-                <label for="paso-texto-elem">Texto visible del botón o control (opcional)</label>
+                <label for="paso-pagina">Dirección de la página del paso (opcional)</label>
                 <input
-                  id="paso-texto-elem"
-                  name="texto_elemento"
+                  bind:this={inputPaginaUrl}
+                  id="paso-pagina"
+                  name="pagina_url"
                   type="text"
-                  bind:value={textoElemento}
+                  bind:value={paginaUrl}
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  aria-invalid={erroresPaso.pagina_url ? 'true' : undefined}
+                  aria-describedby={erroresPaso.pagina_url ? 'paso-pagina-error' : undefined}
                 />
+                {#if erroresPaso.pagina_url}
+                  <p id="paso-pagina-error" class="mensaje-error" role="alert">
+                    {erroresPaso.pagina_url}
+                  </p>
+                {/if}
               </div>
-            </div>
-
-            <div class="grupo-campo">
-              <label for="paso-pagina">Dirección de la página del paso (opcional)</label>
-              <input
-                bind:this={inputPaginaUrl}
-                id="paso-pagina"
-                name="pagina_url"
-                type="text"
-                bind:value={paginaUrl}
-                autocorrect="off"
-                autocapitalize="none"
-                spellcheck="false"
-                aria-invalid={erroresPaso.pagina_url ? 'true' : undefined}
-                aria-describedby={erroresPaso.pagina_url ? 'paso-pagina-error' : undefined}
-              />
-              {#if erroresPaso.pagina_url}
-                <p id="paso-pagina-error" class="mensaje-error" role="alert">
-                  {erroresPaso.pagina_url}
-                </p>
-              {/if}
-            </div>
-            </details>
+              </details>
+            {/if}
 
             <div class="acciones-celda">
               <button type="submit" disabled={procesandoPaso || sincronizando}>
@@ -1326,6 +1420,17 @@
             <p>Agrega al menos un paso antes de enviar.</p>
             <button type="button" class="boton-secundario" onclick={agregarPaso}>
               <Plus size={18} aria-hidden="true" /> Agregar paso
+            </button>
+          {:else if esFormatoVideo && pasosFaltantesVideo.length > 0}
+            <p role="alert" class="mensaje-error">
+              Este tutorial tiene formato Video, pero falta un enlace web válido en el paso {pasosFaltantesVideo.join(', ')}. Agrégalo antes de enviar a revisión.
+            </p>
+            <button
+              type="button"
+              class="boton-secundario"
+              onclick={() => void irASeccion(seccionesEditor[1])}
+            >
+              Ir a revisar los pasos
             </button>
           {:else}
             {#if modoLocal}

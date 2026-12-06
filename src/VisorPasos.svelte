@@ -14,12 +14,14 @@
     lecturaPublica = false,
     lecturaTematica = false,
     mantenerFocoEnControles = false,
+    esVideo = false,
   }: {
     pasos: PasoTutorial[];
     ocultarImagenes?: boolean;
     lecturaPublica?: boolean;
     lecturaTematica?: boolean;
     mantenerFocoEnControles?: boolean;
+    esVideo?: boolean;
   } = $props();
 
   let indiceActual = $state(0);
@@ -36,7 +38,9 @@
   let pasoActual = $derived(pasos[indiceActual] ?? null);
   let visorTematico = $derived(lecturaPublica || lecturaTematica);
   let paginaPublica = $derived(
-    lecturaPublica && !ocultarImagenes ? obtenerUrlSegura(pasoActual?.pagina_url) : null
+    (lecturaPublica || esVideo) && !ocultarImagenes
+      ? obtenerUrlSegura(pasoActual?.pagina_url)
+      : null
   );
 
   async function cambiarPaso(indice: number, enfocar = false): Promise<void> {
@@ -114,23 +118,28 @@
         {/key}
       </div>
 
-      <MarcaCaptura
-        capturaUrl={pasoActual.captura_url}
-        posicionX={Number(pasoActual.posicion_x)}
-        posicionY={Number(pasoActual.posicion_y)}
-        alt={`Captura del paso ${indiceActual + 1} de ${pasos.length}: ${pasoActual.instruccion}`}
-        editable={false}
-        ocultarImagen={ocultarImagenes}
-      />
+      {#if !esVideo && pasoActual.captura_url && pasoActual.captura_url.trim() !== '/icono-512.png'}
+        <MarcaCaptura
+          capturaUrl={pasoActual.captura_url}
+          posicionX={Number(pasoActual.posicion_x)}
+          posicionY={Number(pasoActual.posicion_y)}
+          alt={`Captura del paso ${indiceActual + 1} de ${pasos.length}: ${pasoActual.instruccion}`}
+          editable={false}
+          ocultarImagen={ocultarImagenes}
+        />
+      {/if}
 
       {#if paginaPublica}
         <a class="pagina-paso-publico" href={paginaPublica} target="_blank" rel="noopener noreferrer">
-          <span>Abrir página del paso <span class="visually-hidden">(nueva pestaña)</span></span>
+          <span>
+            {esVideo ? 'Ver video externo' : 'Abrir página del paso'}
+            <span class="visually-hidden">(nueva pestaña)</span>
+          </span>
           <ExternalLink size={16} aria-hidden="true" />
         </a>
       {/if}
 
-      {#if !lecturaPublica && !ocultarImagenes && (pasoActual.captura_url || pasoActual.elemento_html || pasoActual.texto_elemento || pasoActual.pagina_url)}
+        {#if !esVideo && !lecturaPublica && !ocultarImagenes && (pasoActual.captura_url || pasoActual.elemento_html || pasoActual.texto_elemento || pasoActual.pagina_url)}
         <details class="referencias-paso">
           <summary><FileText size={16} /> Referencias del paso</summary>
           <ul class="paso-metadatos">
