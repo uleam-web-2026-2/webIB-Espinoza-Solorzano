@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { mostrarFormato, nombreEstado } from './estado';
   import type {
     EstadoTutorial,
@@ -32,7 +33,10 @@
 <tr data-estado={vistaGestion ? tutorial.estado : undefined}>
   <th scope="row" data-label="Título">
     {#if vistaGestion}
-      <a class="titulo-tutorial-gestion" href={`#/tutoriales/${tutorial.id}`}>{tutorial.titulo}</a>
+      <a class="titulo-tutorial-gestion" href={`#/tutoriales/${tutorial.id}`}>
+        <span>{tutorial.titulo}</span>
+        <ChevronRight size={16} aria-hidden="true" />
+      </a>
       <span class="dato-secundario-gestion">{tutorial.autor?.nombre ?? 'Autor no disponible'}</span>
     {:else}
       {tutorial.titulo}
