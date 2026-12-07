@@ -120,7 +120,7 @@
 
 - ☑ Publicado con HTTPS
 - ☑ Todas las vistas y todas las políticas
-- ☐ Cinco pruebas con sus cambios
+- ☑ Cinco pruebas con sus cambios ([resultados y capturas](hito3/pruebas/resultados.md))
 - ☑ Embudo medido con analítica de un tercero
 - ☑ Operación sin señal con su conflicto (recarga, sincronización y conflicto verificados en pruebas de navegador con datos simulados)
 - ☑ Módulo de pago cargado desde su dirección
