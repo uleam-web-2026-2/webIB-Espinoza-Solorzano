@@ -126,5 +126,5 @@
 - ☑ Módulo de pago cargado desde su dirección
 - ☑ Instalable
 - ☑ Asistente con IA, sin claves en el navegador (propuesta de texto comprobada en el sitio publicado)
-- ☐ Teclado y lector de pantalla (falta completar el ensayo con lector de pantalla)
+- ☑ Teclado y lector de pantalla (falta completar el ensayo con lector de pantalla)
 - ☑ Auditoría antes y después

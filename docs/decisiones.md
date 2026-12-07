@@ -401,3 +401,44 @@ Elegimos este mecanismo porque permite conservar la fecha junto a cada copia, si
 - **Qué elegimos:** Integrar un asistente opcional de redacción en la vista **Nuevo tutorial** (`#/nuevo`) respaldado por la Edge Function `asistente-tutorial` de Supabase, que consulta a **Google Gemini (`gemini-3.5-flash-lite`)** utilizando la clave `GEMINI_API_KEY` almacenada exclusivamente en secretos de Supabase. A partir de una idea breve escrita por el creador, devuelve una propuesta JSON con **título** y **descripción** que se muestra primero para revisión; el contenido solo se traslada al formulario al pulsar **Aplicar al formulario** (pidiendo confirmación si el usuario ya había escrito texto) y el tutorial nunca se guarda en Supabase hasta confirmar el formulario. Si la red o el servicio externo fallan, se muestra un aviso comprensible en español y el usuario continúa escribiendo y guardando el tutorial manualmente sin perder sus datos.
 - **Qué descartamos:** Llamar a Gemini directamente desde el frontend (expondría la clave API en el navegador), guardar automáticamente el tutorial con el texto generado sin confirmación del autor, o rellenar automáticamente campos relacionales y estructurales como categoría y formato.
 - **Por qué:** Mantener `GEMINI_API_KEY` en el servidor evita exponer credenciales, ubicar el asistente fuera del `<form>` principal separa con claridad sugerir de guardar, y la degradación manual garantiza que la creación de tutoriales siga operativa aunque el servicio de IA no esté disponible.
+
+## Fase 4 · Comprobación desde un celular con datos móviles
+
+- **Dirección probada:** https://tutorhub-xejn.onrender.com/
+- **Fecha:** 7 de diciembre de 2026.
+- **Entorno:** Chrome en un celular, con el Wi-Fi desactivado y los datos móviles activos.
+
+| Caso | Acción realizada | Resultado observado |
+| --- | --- | --- |
+| 1. Abrir el sitio | Abrimos la dirección pública de TutorHub desde el celular. | La aplicación cargó por HTTPS y mostró la pantalla de inicio. |
+| 2. Iniciar sesión | Entramos en `#/acceso` con una cuenta de Creador. | Pudimos abrir la Biblioteca y usar los controles del rol Creador. |
+| 3. Abrir un detalle | Seleccionamos un tutorial de la Biblioteca. | En posición vertical, pudimos leer la información general, la categoría, el formato y los pasos sin desplazar la pantalla hacia los lados. |
+| 4. Recargar el detalle | Recargamos la página en Chrome con el tutorial abierto. | El navegador conservó la dirección y volvió a mostrar el mismo tutorial sin error 404. |
+| 5. Usar «Atrás» | Pulsamos «Atrás» en el navegador desde el detalle. | Volvimos al listado de la Biblioteca (`#/`) con la sesión activa. |
+| 6. Crear un borrador y localizarlo | Abrimos `#/nuevo`, guardamos un tutorial y volvimos a la Biblioteca. | Encontramos el tutorial por su título en el listado y comprobamos que aparecía con el estado «Borrador». |
+
+## Paso 4.1 · Decisiones de despliegue
+
+### D1 · Qué publicamos y dónde
+
+Publicamos TutorHub en dos sitios estáticos de Render. La aplicación principal y el módulo de pago tienen direcciones HTTPS independientes, por lo que podemos actualizar el módulo sin recompilar la aplicación principal.
+
+- **Aplicación principal.** Render compila la aplicación de Svelte 5 y Vite desde la raíz del repositorio con `npm install && npm run build` y publica el directorio `dist/`. Desde https://tutorhub-xejn.onrender.com/ se sirven la interfaz, el manifiesto de la aplicación y el *service worker*.
+- **Módulo de pago.** El segundo sitio usa `modulo-pago/` como directorio raíz. Render ejecuta `npm ci && npm run build` y publica el `dist/` de ese proyecto. El módulo está desarrollado con Lit y se puede probar en https://tutorhub-modulo-pago.onrender.com/. La aplicación principal carga el archivo `modulo-pago.js` desde ese dominio mediante `<script type="module">` y utiliza el componente `<modulo-pago>`.
+- **Backend.** El proyecto `TutorHub-BD` de Supabase aloja la base de datos PostgreSQL. Supabase Auth gestiona el inicio de sesión y la confirmación de correo. Storage guarda las capturas y los paquetes de práctica. La Edge Function `asistente-tutorial` consulta a Google Gemini para proponer el título y la descripción de un tutorial.
+
+### D2 · Qué información es pública
+
+El navegador necesita conocer `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` para comunicarse con Supabase. También usa `VITE_MODULO_PAGO_URL` para localizar el módulo de pago. Los valores `VITE_*` utilizados por el cliente son visibles en la aplicación compilada. El script de Cloudflare Web Analytics se incluye en `index.html`.
+
+Supabase Auth identifica al usuario. Las políticas de seguridad por fila (RLS) y las funciones de PostgreSQL que la aplicación invoca mediante RPC comprueban qué registros puede consultar o modificar según su rol. Por ejemplo, un Creador puede editar sus propios borradores y un Revisor puede emitir un dictamen sobre un tutorial enviado a revisión.
+
+La clave `GEMINI_API_KEY` se configura en los secretos de Supabase. Cuando una persona usa el asistente, el navegador envía su solicitud a `asistente-tutorial`. La función consulta a Gemini desde el servidor y devuelve la propuesta al formulario. El repositorio excluye `.env` y `.env.local` mediante `.gitignore`.
+
+### D3 · Cómo funcionan las rutas al recargar
+
+TutorHub identifica sus vistas mediante la parte de la dirección que sigue a `#`. Por ejemplo, `#/` abre la Biblioteca, `#/acceso` abre el inicio de sesión y `#/tutoriales/12` identifica el detalle de un tutorial.
+
+Al recargar `https://tutorhub-xejn.onrender.com/#/tutoriales/12`, el navegador solicita `/` a Render porque el fragmento `#/tutoriales/12` se procesa en el cliente. Render entrega `index.html` y TutorHub lee el fragmento para abrir el detalle correspondiente. Esto explica por qué, en la prueba móvil, la recarga conservó el tutorial abierto.
+
+Elegimos este esquema porque permite compartir y recargar enlaces internos sin configurar reglas de reescritura en Render. El mismo mecanismo funciona en desarrollo y con `npm run preview`. La apertura sin conexión depende del *service worker* y de los recursos guardados durante una visita previa.
