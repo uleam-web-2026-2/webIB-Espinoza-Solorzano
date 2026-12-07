@@ -393,8 +393,8 @@ Elegimos este mecanismo porque permite conservar la fecha junto a cada copia, si
 
 ### 5. Qué cambiamos gracias a las pruebas con usuarios
 
-- **Qué cambiamos:** *Pendiente de completar tras realizar las cinco sesiones de prueba con usuarios externos (P1 a P5) sobre la versión visual publicada.*
-- **Por qué:** *Pendiente de documentar con los problemas reales detectados, los puntajes SUS obtenidos y las evidencias de antes y después de cada mejora aplicada.*
+- **Qué cambiamos.** El registro muestra un panel que indica cómo confirmar el correo y cómo iniciar sesión. En móvil, la acción «Crear tutorial» tiene su nombre completo en el menú de navegación. La Biblioteca señala los tutoriales con recursos descargables y permite encontrarlos con un filtro.
+- **Por qué.** P1 y P5 se desorientaron después de registrarse y P3 esperaba llegar a la pantalla de acceso. P2 necesitó ayuda para identificar el botón de crear en el celular y P5 necesitó ayuda para encontrar la guía con el paquete. Las cinco sesiones arrojaron un SUS promedio de 69,5 sobre 100. El [informe de pruebas](hito3/pruebas/resultados.md) reúne las observaciones, los puntajes individuales y las evidencias de cada cambio.
 
 ### 6. Qué hace el asistente con Gemini y cómo continúa el usuario si falla
 

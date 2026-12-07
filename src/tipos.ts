@@ -76,6 +76,7 @@ export interface TutorialConCategoria extends Tutorial {
     nombre: string;
   } | null;
   autor?: AutorTutorial | null;
+  paquetes_practica?: { id: number } | null;
 }
 
 export interface TutorialConPasos extends Tutorial {

@@ -104,15 +104,15 @@
 
 ## 7. El embudo
 
-- **Fecha de la publicación en red social:** sigue sin publicarse. El [borrador para Instagram y el registro de evidencias](hito3/red_social/README.md) están preparados.
-- **Enlace de campaña:** `https://webib-espinoza-solorzano.onrender.com/?ref=instagram`.
+- **Publicación en red social:** historia de Instagram del 06/12/2026 a las 20:30 aprox. (Ecuador). El [registro de campaña](hito3/red_social/README.md) incluye el enlace de la historia y los horarios de corte de cada fuente.
+- **Enlace de campaña:** `https://tutorhub-xejn.onrender.com/?ref=instagram`, confirmado por el autor de la historia.
 - **Analítica web de un tercero:** Cloudflare Web Analytics (sin cookies).
 
 | Etapa del embudo | Tabla `eventos_embudo` (Supabase) | Cloudflare Web Analytics | Estadísticas de la red social |
 | --- | --- | --- | --- |
-| Llegaron por el enlace (`?ref=...`) | Pendiente | Pendiente (visitas desde origen) | Pendiente (clics en el enlace) |
-| Se registraron (con correo confirmado) | Pendiente | — | — |
-| Completaron operación con cupón | Pendiente | — | — |
+| Llegaron por el enlace (`?ref=...`) | — | Del 06/12/2026, 20:30–22:48 (Ecuador), el dominio del sticker registró 42 visitas y 144 páginas vistas, con bots excluidos. 7 visitas tenían referente `l.instagram.com` | [Instagram Insights](hito3/red_social/instagram_toques.png) mostró 50 espectadores y 6 clics en el enlace a las 23:05 (Ecuador) |
+| Se registraron (con correo confirmado) | [0 atribuidos a Instagram](hito3/red_social/supabase_embudo.md) al corte de las 22:48 | — | — |
+| Completaron operación con cupón | 0 atribuidas a Instagram al corte de las 22:48 | — | — |
 
 ---
 
@@ -121,7 +121,7 @@
 - ☑ Publicado con HTTPS
 - ☑ Todas las vistas y todas las políticas
 - ☐ Cinco pruebas con sus cambios
-- ☐ Embudo medido con analítica de un tercero
+- ☑ Embudo medido con analítica de un tercero
 - ☑ Operación sin señal con su conflicto (recarga, sincronización y conflicto verificados en pruebas de navegador con datos simulados)
 - ☑ Módulo de pago cargado desde su dirección
 - ☑ Instalable

@@ -29,6 +29,7 @@
     </p>
   {/if}
   <h3>{tutorial.titulo}</h3>
+  {#if tutorial.paquetes_practica}<p class="indicador-paquete-listado">Recursos descargables</p>{/if}
   {#if compacta}
     {#if tutorial.autor?.nombre}<p class="ficha-autor">Por {tutorial.autor.nombre}</p>{/if}
   {:else}

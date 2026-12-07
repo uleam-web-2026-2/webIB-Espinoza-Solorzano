@@ -40,7 +40,7 @@ function consultaPublica(url, peticion) {
       !peticion.headers.get('apikey')?.startsWith('sb_publishable_')) return false;
   const p = url.searchParams;
   if (p.get('estado') !== 'eq.publicado') return false;
-  if (p.size === 3 && p.get('select') === CAMPOS && p.get('order') === 'fecha_creacion.desc') return true;
+  if (p.size === 3 && p.get('select') === CAMPOS + ',paquetes_practica(id)' && p.get('order') === 'fecha_creacion.desc') return true;
   return p.size === 4 && p.get('select') === CAMPOS + ',pasos_tutorial(' + PASOS + ')' &&
     /^eq\.[1-9]\d*$/.test(p.get('id') ?? '') && p.get('pasos_tutorial.order') === 'orden.asc';
 }

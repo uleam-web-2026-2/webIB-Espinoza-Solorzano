@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import Eye from '@lucide/svelte/icons/eye';
   import EyeOff from '@lucide/svelte/icons/eye-off';
@@ -25,7 +26,8 @@
   let enviado = $state(false);
   let procesando = $state(false);
   let error = $state('');
-  let exito = $state('');
+  let correoSolicitado = $state('');
+  let tituloConfirmacion = $state<HTMLHeadingElement>();
 
   const PATRON_NOMBRE = /^[\p{L}]+(?:[ '-][\p{L}]+)*$/u;
   const PATRON_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -103,7 +105,7 @@
     return '';
   });
 
-  function traducirErrorRegistro(mensaje: string): string {
+  function traducirErrorRegistro(mensaje: string, codigo?: string): string {
     const texto = mensaje.toLowerCase();
 
     if (texto.includes('password should be at least') || texto.includes('weak password')) {
@@ -111,6 +113,9 @@
     }
     if (texto.includes('unable to validate email') || texto.includes('invalid format')) {
       return 'El formato del correo electrónico no es válido.';
+    }
+    if (codigo === 'over_email_send_rate_limit' || texto.includes('email rate limit')) {
+      return 'Alcanzamos el límite de correos de confirmación. Si ya recibiste un enlace, úsalo. De lo contrario, inténtalo más tarde.';
     }
     if (texto.includes('rate limit') || texto.includes('too many requests')) {
       return 'Se realizaron demasiados intentos. Espere unos minutos e inténtelo nuevamente.';
@@ -130,7 +135,7 @@
     if (procesando) return;
     enviado = true;
     error = '';
-    exito = '';
+    correoSolicitado = '';
 
     if (validarNombre(nombre)) {
       inputNombre?.focus();
@@ -176,8 +181,9 @@
       if (data.session) {
         window.location.hash = '/acceso';
       } else {
-        exito =
-          'Si el correo admite el registro, recibirás un enlace para confirmar la cuenta. Si ya tienes una cuenta, inicia sesión.';
+        correoSolicitado = correoLimpio;
+        await tick();
+        tituloConfirmacion?.focus();
       }
 
       nombre = '';
@@ -189,7 +195,7 @@
     } catch (err) {
       error =
         err instanceof Error
-          ? traducirErrorRegistro(err.message)
+          ? traducirErrorRegistro(err.message, 'code' in err && typeof err.code === 'string' ? err.code : undefined)
           : 'No se pudo completar el registro.';
     } finally {
       procesando = false;
@@ -212,20 +218,30 @@
       <a class="enlace-boton" href="#/">Ir a la biblioteca</a>
       <a class="enlace-boton" href="#/acceso">Gestionar sesión</a>
     </div>
+  {:else if correoSolicitado}
+    <div class="tarjeta-resumen registro-confirmacion">
+      <Mail size={28} aria-hidden="true" />
+      <h2 bind:this={tituloConfirmacion} tabindex="-1">Revisa tu correo</h2>
+      <p>Recibimos la solicitud para <strong class="url-ajustable">{correoSolicitado}</strong>.</p>
+      <ol>
+        <li>Abre tu bandeja de entrada y busca el correo de TutorHub. Revisa spam si tarda en aparecer.</li>
+        <li>Abre el enlace del correo para confirmar tu cuenta.</li>
+        <li>Vuelve a TutorHub e inicia sesión si el enlace no la inició automáticamente.</li>
+      </ol>
+      <div class="acciones-celda">
+        <a class="enlace-boton" href="#/acceso">Ir a iniciar sesión</a>
+        <button type="button" class="boton-secundario" onclick={async () => {
+          correoSolicitado = '';
+          await tick();
+          inputNombre?.focus();
+        }}>Usar otro correo</button>
+      </div>
+    </div>
   {:else}
     <header class="cabecera-formulario-cuenta">
       <span class="icono-formulario-cuenta"><UserRound size={23} /></span>
       <div><h2>Datos de tu cuenta</h2><p>Confirma tu correo para empezar a crear y guardar tutoriales.</p></div>
     </header>
-
-    {#if exito}
-      <div class="tarjeta-resumen" role="status">
-        <p>{exito}</p>
-        <p>
-          <a href="#/acceso">Ir a Iniciar sesión</a>
-        </p>
-      </div>
-    {/if}
 
     <form class="registro-formulario" onsubmit={registrarCuenta} novalidate aria-labelledby="titulo-principal">
       <div class="grupo-campo">

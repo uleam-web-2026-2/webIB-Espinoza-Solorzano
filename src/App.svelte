@@ -6,15 +6,27 @@
   import BookOpen from '@lucide/svelte/icons/book-open';
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
   import CodeXml from '@lucide/svelte/icons/code-xml';
+  import BriefcaseBusiness from '@lucide/svelte/icons/briefcase-business';
+  import Camera from '@lucide/svelte/icons/camera';
+  import ChefHat from '@lucide/svelte/icons/chef-hat';
+  import CircleEllipsis from '@lucide/svelte/icons/circle-ellipsis';
+  import Cpu from '@lucide/svelte/icons/cpu';
   import Database from '@lucide/svelte/icons/database';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import House from '@lucide/svelte/icons/house';
+  import Languages from '@lucide/svelte/icons/languages';
   import LibraryBig from '@lucide/svelte/icons/library-big';
   import LogOut from '@lucide/svelte/icons/log-out';
   import Menu from '@lucide/svelte/icons/menu';
+  import Megaphone from '@lucide/svelte/icons/megaphone';
+  import Monitor from '@lucide/svelte/icons/monitor';
+  import Palette from '@lucide/svelte/icons/palette';
   import Plus from '@lucide/svelte/icons/plus';
   import Search from '@lucide/svelte/icons/search';
+  import Scissors from '@lucide/svelte/icons/scissors';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
+  import Table2 from '@lucide/svelte/icons/table-2';
   import UserRound from '@lucide/svelte/icons/user-round';
   import X from '@lucide/svelte/icons/x';
 
@@ -92,6 +104,19 @@
   const iconosTema = new Map([
     ["programación", CodeXml],
     ["bases de datos", Database],
+    ["arte y manualidades", Scissors],
+    ["ciencia y electrónica", Cpu],
+    ["cocina y gastronomía", ChefHat],
+    ["diseño y creatividad", Palette],
+    ["educación y aprendizaje", GraduationCap],
+    ["fotografía y video", Camera],
+    ["hogar y mantenimiento", House],
+    ["idiomas y comunicación", Languages],
+    ["marketing y redes sociales", Megaphone],
+    ["negocios y emprendimiento", BriefcaseBusiness],
+    ["ofimática y productividad", Table2],
+    ["otros", CircleEllipsis],
+    ["tecnología y herramientas digitales", Monitor],
   ]);
   let temasInicio = $derived.by(() => {
     const temas = new Map<string, number>();
@@ -134,6 +159,11 @@
   );
 
   const retornoRegistro = new URL(window.location.href).searchParams.get("confirmacion") === "registro";
+  const parametrosRetorno = new URLSearchParams(window.location.hash.slice(1));
+  const retornoConCredencial = (parametrosRetorno.get("type") === "signup" && parametrosRetorno.has("access_token"))
+    || new URLSearchParams(window.location.search).has("code");
+  let registroConfirmado = $state(false);
+  let validandoConfirmacion = $state(retornoRegistro && retornoConCredencial);
   let ruta = $state(retornoRegistro ? "#/acceso" : window.location.hash || "#/inicio");
   let enBiblioteca = $derived(ruta === "#/" || ruta === "");
 
@@ -155,6 +185,7 @@
 
   let cupon = $state<Cupon | null>(recibirCupon());
   let errorConfirmacionRegistro = $state(false);
+  let avisoConfirmacionRegistro = $state<HTMLDivElement>();
   let encabezadoPrincipal = $state<HTMLHeadingElement | null>(null);
   let navegacionInicial = true;
 
@@ -233,7 +264,7 @@
   });
 
   $effect(() => {
-    if (ruta !== "#/acceso" || !sesion.actual || sesion.cargando) return;
+    if (ruta !== "#/acceso" || !sesion.actual || sesion.cargando || validandoConfirmacion) return;
 
     window.history.replaceState(window.history.state, "", "#/");
     registrarEntrada("#/", anterior);
@@ -360,7 +391,7 @@
               : "";
 
           respuestaTutoriales = await fetch(
-            `${URL_BASE}/rest/v1/tutoriales?select=*,categorias(nombre),autor:usuarios(nombre)${filtroEstadoRevisor}&order=fecha_creacion.desc`,
+            `${URL_BASE}/rest/v1/tutoriales?select=*,categorias(nombre),autor:usuarios(nombre),paquetes_practica(id)${filtroEstadoRevisor}&order=fecha_creacion.desc`,
             {
               headers: encabezados,
               cache: "no-store",
@@ -441,15 +472,25 @@
     filtro = leerFiltro();
 
     if (retornoRegistro) {
-      void supabase.auth.initialize().then(({ error }) => {
-        errorConfirmacionRegistro = Boolean(error);
+      void supabase.auth.initialize().then(async ({ error }) => {
+        if (!error && retornoConCredencial) {
+          const { data } = await supabase.auth.getSession();
+          registroConfirmado = Boolean(data.session?.user.email_confirmed_at);
+        }
+        errorConfirmacionRegistro = Boolean(error) || (retornoConCredencial && !registroConfirmado);
 
-        const acceso = new URL(window.location.pathname, window.location.origin);
-        acceso.hash = "/acceso";
+        const destino = new URL(window.location.pathname, window.location.origin);
+        destino.hash = registroConfirmado ? "/inicio" : "/acceso";
 
-        window.history.replaceState(window.history.state, "", acceso);
-        ruta = acceso.hash;
+        window.history.replaceState(window.history.state, "", destino);
+        ruta = destino.hash;
         registrarEntrada(ruta, null);
+        validandoConfirmacion = false;
+
+        if (registroConfirmado) {
+          await tick();
+          avisoConfirmacionRegistro?.focus();
+        }
       });
     }
 
@@ -457,6 +498,7 @@
       const uid = actual?.user.id ?? null;
 
       sesion.actual = actual;
+      if (evento === "SIGNED_OUT") registroConfirmado = false;
 
       if (uid === propietario && evento !== "TOKEN_REFRESHED") return;
 
@@ -661,6 +703,7 @@
     const entrandoInicio = destino === "#/inicio" && ruta !== destino;
     const entradaExistente = registrarEntrada(destino, ruta);
 
+    if (destino !== "#/inicio") registroConfirmado = false;
     ruta = destino;
 
     if (entrandoInicio && !sesion.cargando && !cargando) {
@@ -668,7 +711,7 @@
     }
 
     if (!navegacionInicial) {
-      setTimeout(() => encabezadoPrincipal?.focus({ preventScroll: entradaExistente }), 0);
+      setTimeout(() => (avisoConfirmacionRegistro ?? encabezadoPrincipal)?.focus({ preventScroll: entradaExistente }), 0);
     }
   }}
 />
@@ -695,7 +738,7 @@
         {#if menuCompacto && menuVisible}<X size={21} />{:else}<Menu size={21} />{/if}
       </button>
 
-      <a class="marca-sitio" href="#/inicio">
+      <a class="marca-sitio" href="#/inicio" aria-label="TutorHub, inicio">
         <img src="/icono-192.png" width="40" height="40" alt="" />
         <span>Tutor<span class="marca-acento">Hub</span></span>
       </a>
@@ -710,7 +753,7 @@
     {/if}
 
     <div class="cabecera-acciones">
-      {#if sesion.perfil?.rol === "Creador"}
+      {#if !menuCompacto && sesion.perfil?.rol === "Creador"}
       <a class="enlace-boton accion-nuevo" href="#/nuevo" aria-label="Crear tutorial" aria-current={ruta === "#/nuevo" ? "page" : undefined}>
         <Plus size={19} /> <span>Crear tutorial</span>
       </a>
@@ -782,6 +825,14 @@
         </a>
       </li>
 
+      {#if menuCompacto && sesion.perfil?.rol === "Creador"}
+      <li>
+        <a class="nav-crear" href="#/nuevo" aria-current={ruta === "#/nuevo" ? "page" : undefined}>
+          <Plus size={18} aria-hidden="true" /> Crear tutorial
+        </a>
+      </li>
+      {/if}
+
       {#if sesion.perfil?.rol === "Revisor"}
       <li>
         <a
@@ -828,6 +879,15 @@
   {/if}
 
   {#if ruta === "#/inicio"}
+    {#if registroConfirmado}
+      <div class="mensaje-exito aviso-registro-confirmado" role="status" tabindex="-1" bind:this={avisoConfirmacionRegistro}>
+        <ShieldCheck size={22} aria-hidden="true" />
+        <div>
+          <strong>Correo verificado correctamente</strong>
+          <p>Ya iniciaste sesión en TutorHub.</p>
+        </div>
+      </div>
+    {/if}
     <div class="portada-presentacion" class:portada-con-destacado={Boolean(destacado)}>
       <div class="portada-texto">
         {@render encabezadoVista()}
@@ -923,7 +983,21 @@
       <section class="portada-recientes" aria-labelledby="recientes">
         <div class="portada-recientes-cabecera">
           <h2 id="recientes">Publicaciones recientes</h2>
-          <a href="#/">Ver toda la biblioteca</a>
+          <div class="controles-recientes">
+            {#if !cargando && !error && categoriasRecientes.length > 1}
+              <div class="filtro-recientes">
+                <label for="categoria-recientes">Categoría</label>
+                <select id="categoria-recientes" value={categoriaRecienteActiva}
+                  onchange={(evento) => categoriaReciente = evento.currentTarget.value}>
+                  <option value="">Todas las categorías</option>
+                  {#each categoriasRecientes as categoria (categoria)}
+                    <option value={categoria}>{categoria}</option>
+                  {/each}
+                </select>
+              </div>
+            {/if}
+            <a href="#/">Ver toda la biblioteca</a>
+          </div>
         </div>
 
         {#if cargando}
@@ -937,17 +1011,6 @@
           {/if}
 
           {#if categoriasRecientes.length > 1}
-            <div class="filtros-recientes" role="group" aria-label="Categorías de publicaciones recientes">
-              <button type="button" aria-pressed={!categoriaRecienteActiva} onclick={() => categoriaReciente = ""}>
-                Todas
-              </button>
-              {#each categoriasRecientes as categoria (categoria)}
-                <button type="button" aria-pressed={categoriaRecienteActiva === categoria}
-                  onclick={() => categoriaReciente = categoria}>
-                  {categoria}
-                </button>
-              {/each}
-            </div>
             <p class="visually-hidden" role="status">
               {recientes.length} {recientes.length === 1 ? "tutorial visible" : "tutoriales visibles"}
             </p>
@@ -970,7 +1033,7 @@
         </p>
       {/if}
 
-      {#if sesion.cargando}
+      {#if sesion.cargando || validandoConfirmacion}
         <p role="status" class="bloque-estado">Comprobando sesión activa…</p>
       {:else if !sesion.actual}
         <div class="pasarela-acceso">

@@ -71,7 +71,11 @@
       En la vista <strong>Nuevo tutorial</strong> existe un asistente opcional de redacción. <strong>Qué texto se envía:</strong> únicamente la idea breve que usted escribe en el campo del asistente; no se envían su correo, contraseña, datos de cuenta ni el contenido de otros tutoriales.
     </p>
     <p>
-      <strong>Con qué finalidad y en qué momento:</strong> el texto se envía a Google Gemini a través de una función de servidor en Supabase (<em>Edge Function</em>) <strong>únicamente</strong> cuando usted pulsa el botón <strong>Generar sugerencia</strong>, con el solo fin de proponer un título y una descripción inicial. La propuesta no se guarda de forma automática: usted decide si la aplica, la edita o la descarta, y el tutorial solo se registra en Supabase cuando confirma el formulario.
+      Cuando pulsa <strong>Generar sugerencia</strong>, TutorHub envía el texto a Google Gemini a través de una función de servidor en Supabase para proponer un título y una descripción inicial. Usted decide si aplica, edita o descarta la propuesta. El tutorial se registra en Supabase cuando confirma el formulario.
+    </p>
+    <p>
+      En el nivel gratuito de la API de Gemini, Google puede usar el texto enviado y las respuestas generadas para mejorar sus productos y servicios. Evite incluir información personal, confidencial o sensible en la idea que comparte con el asistente.
+      <a href="https://ai.google.dev/gemini-api/terms">Condiciones de la API de Gemini</a>.
     </p>
   </article>
 

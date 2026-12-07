@@ -47,6 +47,7 @@
   } = $props();
 
   let entradaBusqueda = $state<HTMLInputElement>();
+  let soloConPaquete = $state(false);
   let esCreador = $derived(sesion.perfil?.rol === "Creador");
   let esRevisor = $derived(sesion.perfil?.rol === "Revisor");
   let vistaGestion = $derived(esCreador || esRevisor);
@@ -72,13 +73,15 @@
       ? (filtro === "en_revision" || filtro === "publicado" ? filtro : "todos")
       : sesion.actual ? filtro : "todos"
   );
-  let terminos = $derived([...new Set(normalizarBusqueda(busqueda).split(/\s+/).filter(Boolean))]);
-  let hayFiltros = $derived(Boolean(busqueda || categoriaSeleccionada || formatoActivo || filtroActivo !== "todos" || orden !== "relevancia"));
+  let terminos = $derived([...new Set(palabrasDe(busqueda))]);
+  let hayPaquetes = $derived(tutorialesVisibles.some(tutorial => tutorial.paquetes_practica != null));
+  let hayFiltros = $derived(Boolean(busqueda || categoriaSeleccionada || formatoActivo || filtroActivo !== "todos" || orden !== "relevancia" || soloConPaquete));
   let tutorialesFiltrados = $derived.by(() => {
     const candidatos = tutorialesVisibles.filter((tutorial) =>
       (filtroActivo === "todos" || tutorial.estado === filtroActivo) &&
       (!categoriaSeleccionada || tutorial.categorias?.nombre === categoriaSeleccionada) &&
-      (!formatoActivo || tutorial.formato === formatoActivo),
+      (!formatoActivo || tutorial.formato === formatoActivo) &&
+      (!soloConPaquete || tutorial.paquetes_practica != null),
     );
     const coincidencias = candidatos.map(tutorial => ({ tutorial, puntos: coincidencia(tutorial, terminos) }))
       .filter(({ puntos }) => puntos >= 0);
@@ -101,21 +104,23 @@
     !vistaGestion || filas.some(fila => fila.puedeEditarBorrador || fila.puedeRevisar || fila.transiciones.length > 0)
   );
 
-  function normalizarBusqueda(texto: string): string {
-    return texto.trim().toLocaleLowerCase("es").normalize("NFD").replace(/\p{M}/gu, "");
+  function palabrasDe(texto: string): string[] {
+    return texto.toLocaleLowerCase("es").normalize("NFD").replace(/\p{M}/gu, "")
+      .match(/[\p{L}\p{N}]+[+#]*/gu) ?? [];
   }
 
   function coincidencia(tutorial: TutorialConCategoria, palabras: string[]): number {
     if (!palabras.length) return 0;
-    const titulo = normalizarBusqueda(tutorial.titulo);
-    const categoria = normalizarBusqueda(tutorial.categorias?.nombre ?? "");
-    const descripcion = normalizarBusqueda(tutorial.descripcion ?? "");
-    const formato = normalizarBusqueda(mostrarFormato(tutorial.formato));
+    const titulo = palabrasDe(tutorial.titulo);
+    const categoria = palabrasDe(tutorial.categorias?.nombre ?? "");
+    const recursos = tutorial.paquetes_practica ? "recursos descargables paquete de práctica" : "";
+    const detalles = palabrasDe(`${tutorial.descripcion ?? ""} ${mostrarFormato(tutorial.formato)} ${recursos}`);
     let puntos = 0;
     for (const palabra of palabras) {
-      if (titulo.includes(palabra)) puntos += 4;
-      else if (categoria.includes(palabra)) puntos += 2;
-      else if (descripcion.includes(palabra) || formato.includes(palabra)) puntos += 1;
+      if (titulo.includes(palabra)) puntos += 5;
+      else if (titulo.some(termino => termino.startsWith(palabra))) puntos += 4;
+      else if (categoria.some(termino => termino.startsWith(palabra))) puntos += 2;
+      else if (detalles.some(termino => termino.startsWith(palabra))) puntos += 1;
       else return -1;
     }
     return puntos;
@@ -125,6 +130,7 @@
     busqueda = "";
     categoriaActiva = "";
     formatoActivo = "";
+    soloConPaquete = false;
     orden = "relevancia";
     if (filtroActivo !== "todos") alCambiarFiltro("todos");
     entradaBusqueda?.focus();
@@ -166,63 +172,74 @@
 
     <search aria-label="Buscar tutoriales" class="buscador-biblioteca">
       <div class="grupo-campo campo-busqueda">
-        <label for="buscar-tutorial">Buscar en la biblioteca</label>
+        <div class="cabecera-busqueda-biblioteca">
+          <label for="buscar-tutorial">Buscar en la biblioteca</label>
+          {#if hayFiltros}
+            <button type="button" class="boton-secundario limpiar-biblioteca" onclick={limpiarBusqueda}>
+              <X size={16} aria-hidden="true" /> Limpiar filtros
+            </button>
+          {/if}
+        </div>
         <div class="entrada-busqueda">
-          <Search size={18} />
+          <Search size={20} aria-hidden="true" />
           <input id="buscar-tutorial" type="search" placeholder="Ej. Git, ramas o diseño web"
             bind:value={busqueda} bind:this={entradaBusqueda} />
         </div>
       </div>
-      <div class="grupo-campo filtro-barra filtro-formato">
-        <label for="filtro-formato">Formato</label>
-        <select id="filtro-formato" bind:value={formatoActivo}>
-          <option value="">Todos los formatos</option>
-          <option value="paso-a-paso">Paso a paso</option>
-          <option value="video">Video</option>
-          <option value="interactivo">Interactivo</option>
-        </select>
-      </div>
-      {#if sesion.actual && !vistaGestion}
-        <div class="grupo-campo filtro-barra">
-          <label for="filtro-estado">Filtrar por estado</label>
-          <select
-            id="filtro-estado"
-            name="filtro-estado"
-            value={filtroActivo}
-            onchange={(evento) =>
-              alCambiarFiltro(evento.currentTarget.value as FiltroTutorial)}
-          >
-            <option value="todos">Todos</option>
-            <option value="borrador">Borrador</option>
-            <option value="en_revision">En revisión</option>
-            <option value="publicado">Publicado</option>
+      <div class="controles-biblioteca">
+        <div class="grupo-campo filtro-categoria">
+          <label for="filtro-categoria">Categoría</label>
+          <select id="filtro-categoria" value={categoriaSeleccionada} disabled={!categorias.length}
+            onchange={(evento) => categoriaActiva = evento.currentTarget.value}>
+            <option value="">Todas las categorías</option>
+            {#each categorias as categoria (categoria)}
+              <option value={categoria}>{categoria}</option>
+            {/each}
           </select>
         </div>
-      {/if}
-      <div class="grupo-campo filtro-barra">
-        <label for="orden-biblioteca">Ordenar por</label>
-        <select id="orden-biblioteca" bind:value={orden}>
-          <option value="relevancia">Relevancia</option>
-          <option value="recientes">Más recientes</option>
-          <option value="titulo">Título A–Z</option>
-        </select>
+        <div class="grupo-campo">
+          <label for="filtro-formato">Formato</label>
+          <select id="filtro-formato" bind:value={formatoActivo}>
+            <option value="">Todos</option>
+            <option value="paso-a-paso">Paso a paso</option>
+            <option value="video">Video</option>
+            <option value="interactivo">Interactivo</option>
+          </select>
+        </div>
+        {#if sesion.actual && !vistaGestion}
+          <div class="grupo-campo">
+            <label for="filtro-estado">Filtrar por estado</label>
+            <select
+              id="filtro-estado"
+              name="filtro-estado"
+              value={filtroActivo}
+              onchange={(evento) =>
+                alCambiarFiltro(evento.currentTarget.value as FiltroTutorial)}
+            >
+              <option value="todos">Todos</option>
+              <option value="borrador">Borrador</option>
+              <option value="en_revision">En revisión</option>
+              <option value="publicado">Publicado</option>
+            </select>
+          </div>
+        {/if}
+        <div class="grupo-campo">
+          <label for="orden-biblioteca">Ordenar por</label>
+          <select id="orden-biblioteca" bind:value={orden}>
+            <option value="relevancia">Relevancia</option>
+            <option value="recientes">Más recientes</option>
+            <option value="titulo">Título A–Z</option>
+          </select>
+        </div>
+        {#if hayPaquetes && !cargando && !error}
+          <label class="filtro-recursos">
+            <input type="checkbox" bind:checked={soloConPaquete} />
+            <span>Solo con recursos descargables</span>
+          </label>
+        {/if}
       </div>
-      {#if hayFiltros}
-        <button type="button" class="boton-secundario limpiar-biblioteca" onclick={limpiarBusqueda}><X size={15} /> Limpiar</button>
-      {/if}
     </search>
   </div>
-
-  {#if !cargando && !error && categorias.length > 1}
-    <div class="biblioteca-categorias" role="group" aria-label="Filtrar por categoría">
-      <button type="button" aria-pressed={!categoriaSeleccionada} onclick={() => categoriaActiva = ""}>Todas las categorías</button>
-      {#each categorias as categoria (categoria)}
-        <button type="button" aria-pressed={categoriaSeleccionada === categoria} onclick={() => categoriaActiva = categoria}>
-          {categoria}
-        </button>
-      {/each}
-    </div>
-  {/if}
 
   {#if mensajeCambio}
     <p role="status" class="mensaje-exito">
@@ -268,7 +285,7 @@
   {:else if tutorialesFiltrados.length === 0}
     <div role="status" class="bloque-estado">
       <p>
-        {sesion.actual || categoriaSeleccionada || formatoActivo
+        {sesion.actual || categoriaSeleccionada || formatoActivo || soloConPaquete
           ? "Ningún tutorial coincide con la búsqueda y el filtro seleccionados."
           : "Ningún tutorial coincide con la búsqueda."}
       </p>

@@ -1,10 +1,10 @@
 # Difusión de TutorHub en Instagram
 
-## Publicación preparada
+## Publicación en Instagram
 
-- **Estado:** borrador sin publicar.
-- **Enlace de la publicación y fecha:** se registrarán al compartirla.
-- **Enlace de campaña:** [Abrir TutorHub desde Instagram](https://webib-espinoza-solorzano.onrender.com/?ref=instagram).
+- **Estado:** historia publicada. La [captura de la historia](instagram_historia.png) muestra el video y el sticker con el dominio de TutorHub.
+- **Enlace y fecha de publicación:** [Historia de TutorHub](https://www.instagram.com/stories/romausg/4046571696168385523/), 06/12/2026, aproximadamente a las 20:30 (Ecuador, UTC−5).
+- **Destino del sticker:** [Abrir TutorHub desde Instagram](https://tutorhub-xejn.onrender.com/?ref=instagram). El autor de la historia confirmó que el enlace incluye `ref=instagram`.
 - **Cupón:** `BIENVENIDA10`, 10 % de descuento en el primer pago simulado del paquete de práctica.
 
 ### Texto para publicar
@@ -23,18 +23,25 @@ Registra por separado las visitas y operaciones del enlace de WhatsApp. Las vist
 
 ## Resultados de la publicación
 
-Usa el mismo intervalo en las tres fuentes, desde la hora de publicación hasta el cierre de la entrega (hora de Ecuador). Registra como «Por medir» las cifras aún desconocidas. Usa cero solo cuando la fuente confirme que hubo cero.
+Cloudflare y Supabase se consultaron hasta las 22:48 (hora de Ecuador). La captura de Instagram Insights corresponde a un corte posterior, a las 23:05. Sus cifras se registran con el nombre que muestra cada panel.
 
 | Qué medir | Dónde se comprueba | Resultado |
 | --- | --- | --- |
-| Alcance de la publicación | Instagram, estadísticas de la historia | Por medir |
-| Toques en el enlace de TutorHub | Instagram, estadísticas de la historia | Por medir |
-| Visitas por día y por origen | Cloudflare Web Analytics, sitio de TutorHub y filtro de referente | Por medir |
-| Cuentas confirmadas que llegaron con `ref=instagram` | Supabase, `eventos_embudo` | Por medir |
-| Cuentas que completaron el pago con cupón | Supabase, `eventos_embudo` | Por medir |
+| Cuentas que vieron la historia | [Captura de Instagram](instagram_cuentas_25.png) | 22 al 06/12/2026 a las 22:48 (Ecuador) y 25 en una captura posterior sin hora visible |
+| Espectadores | [Instagram Insights](instagram_toques.png) | 50 al 06/12/2026 a las 23:05 (Ecuador) |
+| Clics en el enlace de TutorHub | [Instagram Insights](instagram_toques.png) | 6 al 06/12/2026 a las 23:05 (Ecuador) |
+| Tráfico general en las últimas 24 horas | Cloudflare Web Analytics, vista general con exclusión de bots | 57 visitas y 185 páginas vistas |
+| Tráfico durante la campaña en el dominio del sticker | Cloudflare Web Analytics, host `tutorhub-xejn.onrender.com`, 06/12/2026 de 20:30 a 22:48 (Ecuador), con bots excluidos | 42 visitas y 144 páginas vistas |
+| Visitas con referente de Instagram en el mismo período | [Captura de Cloudflare Web Analytics](cloudflare_instagram.png), filtro adicional `Referer equals l.instagram.com` | 7 visitas y 7 páginas vistas. En el desglose general, 26 visitas figuran sin referente |
+| Cuentas confirmadas que llegaron con `ref=instagram` | [Resultado de Supabase](supabase_embudo.md), `eventos_embudo` y confirmación de correo en Auth | 0 atribuidas en el corte de 20:30 a 22:48 (Ecuador) |
+| Cuentas que completaron el pago con cupón | [Resultado de Supabase](supabase_embudo.md), `eventos_embudo` | 0 atribuidas a Instagram en el mismo corte |
 
-Guarda en esta carpeta una captura de la publicación con la fecha y el enlace, una de sus estadísticas, una de Cloudflare que muestre el período y el origen, y el resultado agregado de Supabase. Copia los números confirmados a la sección 7 de la [hoja del Hito 3](../../hito3_hoja.md). Si las visitas de Cloudflare aparecen sin referente, registra esa limitación.
+La sección 7 de la [hoja del Hito 3](../../hito3_hoja.md) reúne los resultados de Instagram, Cloudflare y Supabase. El respaldo de Supabase conserva la consulta, el resultado agregado y la [captura del SQL Editor](supabase_embudo.png).
 
-Los ensayos usan `pruebas-hito3` y se excluyen del conteo de la campaña. Supabase ya contiene un registro con origen `instagram` anterior a la publicación. Exclúyelo usando la hora real de publicación como inicio del conteo. Las visitas sin registro se miden en Cloudflare. En Supabase se cuentan cuentas distintas, sin exponer sus correos.
+Cloudflare muestra el sitio con el nombre `webib-espinoza-solorzano.onrender.com`. Se comprobó que las páginas de ambos dominios de Render cargan el mismo identificador de Web Analytics. El filtro `Host` permite aislar `tutorhub-xejn.onrender.com` dentro de esa vista.
+
+Los ensayos con `pruebas-hito3` se excluyen del conteo de la campaña. La [consulta general de Supabase](supabase_embudo_general.sql) separa las llegadas anteriores a la publicación, las de la campaña y las posteriores al cierre. Al ejecutarla a las 23:16 del 06/12/2026 (Ecuador), había seis cuentas con eventos de Instagram previos a la publicación y ninguna con llegada atribuida a la campaña. Una cuenta del grupo previo confirmó el correo después de las 22:48. La consulta solo puede seguir confirmaciones y pagos de cuentas con un evento de llegada registrado. Las visitas sin registro se miden en Cloudflare.
+
+La [captura de la consulta general](supabase_embudo_general.png), tomada a las 23:17 del mismo día, confirma las cifras de llegadas y confirmaciones de ese corte.
 
 [Estadísticas de historias de Instagram](https://business-auth.facebook.com/business/learn/lessons/instagram-stories) · [Filtros de Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/configuration-options/filters/)

@@ -38,6 +38,7 @@
         <ChevronRight size={16} aria-hidden="true" />
       </a>
       <span class="dato-secundario-gestion">{tutorial.autor?.nombre ?? 'Autor no disponible'}</span>
+      {#if tutorial.paquetes_practica}<span class="indicador-paquete-listado">Recursos descargables</span>{/if}
     {:else}
       {tutorial.titulo}
     {/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import AlignLeft from '@lucide/svelte/icons/align-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Check from '@lucide/svelte/icons/check';
@@ -117,8 +117,8 @@
 
   let submitted = $state(false);
   let procesando = $state(false);
-  let mensajeExito = $state('');
-  let idRecienCreado = $state<number | null>(null);
+  let borradorCreado = $state<Pick<Tutorial, 'id' | 'titulo'> | null>(null);
+  let tituloBorradorGuardado = $state<HTMLHeadingElement>();
   let errorServidor = $state('');
 
   let errorTitulo = $derived(submitted && titulo.trim() === '');
@@ -186,10 +186,9 @@
 
   async function handleSubmit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (procesando) return;
 
     submitted = true;
-    mensajeExito = '';
-    idRecienCreado = null;
     errorServidor = '';
 
     if (titulo.trim() === '' || categoria === '' || formato === '') {
@@ -299,8 +298,7 @@
       if (sesion.actual?.user.id !== session.user.id) return;
 
       if (!creado?.id) throw new Error('El servidor no confirmó la creación del tutorial.');
-      mensajeExito = `El tutorial «${titulo.trim()}» se guardó como borrador.`;
-      idRecienCreado = creado?.id ?? null;
+      borradorCreado = { id: creado.id, titulo: creado.titulo || titulo.trim() };
 
       sessionStorage.removeItem(CLAVE_BORRADOR);
       titulo = '';
@@ -311,6 +309,8 @@
       sugerenciaAplicada = false;
 
       onTutorialCreado?.();
+      await tick();
+      tituloBorradorGuardado?.focus();
     } catch (err) {
       errorServidor = traducirErrorUsuario(
         err,
@@ -320,9 +320,34 @@
       procesando = false;
     }
   }
+
+  async function crearOtroBorrador(): Promise<void> {
+    borradorCreado = null;
+    await tick();
+    inputTitulo?.focus();
+  }
 </script>
 
 <section class="nuevo-tutorial" aria-labelledby="titulo-principal">
+{#if borradorCreado}
+  <div class="borrador-guardado">
+    <header class="borrador-guardado-cabecera">
+      <span class="borrador-guardado-icono"><Check size={26} aria-hidden="true" /></span>
+      <div>
+        <h2 tabindex="-1" bind:this={tituloBorradorGuardado}>Borrador guardado</h2>
+        <p class="borrador-guardado-titulo">{borradorCreado.titulo}</p>
+      </div>
+    </header>
+    <p class="borrador-guardado-guia">Agrega los pasos en el editor cuando estés listo. El tutorial sigue en borrador.</p>
+    <div class="borrador-guardado-acciones">
+      <a class="enlace-boton borrador-guardado-editor" href={`#/tutoriales/${borradorCreado.id}/editar`}>
+        Agregar pasos <ArrowRight size={18} aria-hidden="true" />
+      </a>
+      <a class="enlace-boton borrador-guardado-biblioteca" href="#/">Volver a la biblioteca</a>
+    </div>
+    <button type="button" class="boton-secundario borrador-guardado-otro" onclick={crearOtroBorrador}>Crear otro borrador</button>
+  </div>
+{:else}
   <p class="guia-borrador">
     Completa los datos iniciales para crear tu tutorial en estado <strong>Borrador</strong> y pasar luego al editor de pasos.
   </p>
@@ -495,21 +520,8 @@
       </p>
     {/if}
 
-    {#if mensajeExito}
-      <div class="mensaje-exito" role="status">
-        <p>{mensajeExito}</p>
-        {#if idRecienCreado !== null}
-          <p class="enlaces-exito">
-            <a class="enlace-boton" href={`#/tutoriales/${idRecienCreado}/editar`}>
-              <span>Editar borrador y agregar pasos</span>
-              <ArrowRight size={16} aria-hidden="true" />
-            </a>
-            <a href="#/">Volver a la biblioteca</a>
-          </p>
-        {/if}
-      </div>
-    {/if}
   </form>
+{/if}
 </section>
 
 <style>
@@ -582,11 +594,80 @@
     font-weight: 700;
   }
 
-  .enlaces-exito {
+  .borrador-guardado {
+    max-inline-size: 44rem;
+    padding: clamp(1rem, 4vw, 2rem);
+    border: 1px solid #c4b9e4;
+    border-radius: 1rem;
+    background: #faf8ff;
+    color: #211638;
+  }
+
+  .borrador-guardado-cabecera {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: .8rem;
+  }
+
+  .borrador-guardado-icono {
+    display: grid;
+    place-items: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    border-radius: .75rem;
+    background: #e2f3ea;
+    color: #185839;
+  }
+
+  .borrador-guardado h2 {
+    margin: 0;
+    font-size: clamp(1.35rem, 3vw, 1.85rem);
+    line-height: 1.2;
+  }
+
+  .borrador-guardado-titulo {
+    margin: .35rem 0 0;
+    overflow-wrap: anywhere;
+    font-weight: 650;
+  }
+
+  .borrador-guardado-guia { margin: 1rem 0 0; color: #4e4262; }
+
+  .borrador-guardado-acciones {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.85rem;
-    margin-top: 0.65rem;
+    gap: .55rem;
+    margin-block-start: 1.25rem;
+  }
+
+  .borrador-guardado-acciones a {
+    min-block-size: 2.75rem;
+    gap: .5rem;
+    border-radius: .65rem;
+    text-decoration: none;
+  }
+
+  .borrador-guardado-editor { background: #4b2d94; border-color: #4b2d94; color: #fff; }
+  .borrador-guardado-editor:hover { background: #37206f; border-color: #37206f; color: #fff; }
+  .borrador-guardado-biblioteca { background: #fff; border-color: #9987c0; color: #452680; }
+  .borrador-guardado-biblioteca:hover { background: #efe8fd; color: #342061; }
+
+  .borrador-guardado-otro {
+    min-block-size: 2.75rem;
+    margin-block-start: .55rem;
+    padding-inline: .35rem;
+    border-color: transparent;
+    background: transparent;
+    color: #452680;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+
+  .borrador-guardado-otro:hover { background: #efe8fd; color: #342061; }
+
+  @media (max-width: 26rem) {
+    .borrador-guardado-acciones a { inline-size: 100%; justify-content: center; }
   }
 </style>
