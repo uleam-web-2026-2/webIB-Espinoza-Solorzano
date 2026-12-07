@@ -8,7 +8,7 @@
 
 ## 1. Direcciones y acceso
 
-- **Dirección del producto:** `https://webib-espinoza-solorzano.onrender.com/`
+- **Dirección del producto:** `https://tutorhub-xejn.onrender.com/`
 - **Dirección del módulo de pago:** `https://tutorhub-modulo-pago.onrender.com/` (página independiente que carga `<modulo-pago>`).
 - **Ruta del registro:** `#/registro`
 - **Ruta del aviso de privacidad:** `#/privacidad`
