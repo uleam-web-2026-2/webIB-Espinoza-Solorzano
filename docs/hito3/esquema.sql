@@ -655,7 +655,10 @@ COMMIT;
 -- 5. FASE 4 Y 5 - REGISTRO Y EMBUDO DE RED SOCIAL
 -- =====================================================
 -- Nota: El disparador de aprovisionamiento automático en auth.users
--- (tutorhub_privado.aprovisionar_perfil_registro / trg_aprovisionar_perfil_registro)
+-- (tutorhub_privado.aprovisionar_perfil_registro / trg_aprovisionar_perfil_registro).
+-- La definición completa y los datos de despliegue están en migracion_fase4_registro.sql.
+-- La baja de una publicación usa public.registrar_baja_tutorial, definida en
+-- supabase/migrations/20261206030338_registrar_baja_tutorial.sql.
 -- se encuentra en docs/hito3/migracion_fase4_registro.sql.
 
 BEGIN;
