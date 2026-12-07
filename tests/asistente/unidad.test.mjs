@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import ts from 'typescript';
+import { createServer } from 'vite';
 
 const rutaFuncion = new URL(
   '../../supabase/functions/asistente-tutorial/index.ts',
@@ -14,7 +17,6 @@ const rutaComponente = new URL(
   import.meta.url
 );
 const rutaFormulario = new URL('../../src/Formulario.svelte', import.meta.url);
-const rutaPrivacidad = new URL('../../src/Privacidad.svelte', import.meta.url);
 
 describe('Asistente de IA — contrato y seguridad', () => {
   it('la Edge Function lee GEMINI_API_KEY desde secretos de Deno y no expone claves', () => {
@@ -48,11 +50,27 @@ describe('Asistente de IA — contrato y seguridad', () => {
     assert.match(codigo, /function aplicarSugerencia/);
   });
 
-  it('Privacidad.svelte incluye el encabezado literal «Inteligencia artificial»', () => {
-    const codigo = readFileSync(rutaPrivacidad, 'utf8');
-    assert.match(codigo, /<h2[^>]*>Inteligencia artificial<\/h2>/);
-    assert.match(codigo, /Generar sugerencia/);
-    assert.match(codigo, /Google Gemini/);
+  it('el aviso renderiza el encabezado «Inteligencia artificial» y explica el uso de Gemini', async () => {
+    const servidor = await createServer({
+      root: fileURLToPath(new URL('../../', import.meta.url)),
+      configFile: false,
+      plugins: [svelte()],
+      server: { middlewareMode: true, watch: null, ws: false },
+      appType: 'custom',
+    });
+
+    try {
+      const { render } = await servidor.ssrLoadModule('svelte/server');
+      const { default: Privacidad } = await servidor.ssrLoadModule('/src/Privacidad.svelte');
+      const { body } = render(Privacidad);
+
+      assert.match(body, /<h2\b[^>]*>\s*Inteligencia artificial\s*<\/h2>/);
+      assert.match(body, /Generar sugerencia/);
+      assert.match(body, /Google Gemini/);
+      assert.match(body, /nivel gratuito de la API de Gemini[^<]*mejorar sus productos/);
+    } finally {
+      await servidor.close();
+    }
   });
 });
 

@@ -90,6 +90,17 @@ async function leerPublicados(peticion) {
   return respuesta;
 }
 
+async function abrirCampana(peticion) {
+  try {
+    return await fetch(peticion);
+  } catch (error) {
+    // La copia es la portada pública. El navegador conserva la URL con el origen de la visita.
+    const portada = await (await caches.open(SHELL)).match('/');
+    if (portada) return portada;
+    throw error;
+  }
+}
+
 self.addEventListener('fetch', (evento) => {
   const p = evento.request;
   if (p.method !== 'GET') return;
@@ -97,7 +108,15 @@ self.addEventListener('fetch', (evento) => {
   if (url.pathname.includes('modulo-pago')) return;
   if (consultaPublica(url, p)) {
     evento.respondWith(leerPublicados(p));
-  } else if (url.origin === self.location.origin && !url.search && !p.headers.has('Authorization') &&
+    return;
+  }
+  if (url.origin !== self.location.origin || p.headers.has('Authorization')) return;
+
+  // Solo el parámetro promocional aislado. Los retornos de registro y acceso siguen por la red.
+  if (p.mode === 'navigate' && url.pathname === '/' && url.searchParams.size === 1 &&
+      url.searchParams.get('ref')?.trim()) {
+    evento.respondWith(abrirCampana(p));
+  } else if (!url.search &&
       (BASE.includes(url.pathname) || recursoBuild.test(url.pathname))) {
     evento.respondWith((async () => (await (await caches.open(SHELL)).match(url.href)) ?? fetch(p))());
   }
